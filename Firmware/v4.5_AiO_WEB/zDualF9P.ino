@@ -67,7 +67,7 @@ static uint8_t  dualBaud = 0;             // 0 not started, 1 XIAO speed, 2 F9P 
 static uint8_t  dSt = 0, dCls = 0, dId = 0, dCkA = 0, dCkB = 0;
 static uint16_t dLen = 0, dPos = 0;
 static uint8_t  dBuf[DUALF9P_MAX_LEN];
-static char     dLine[100];               // an NMEA sentence being collected (outside the UBX frames)
+static char     dLine[128];               // an NMEA sentence being collected (outside the UBX frames; a UM982's HPR is the longest)
 static uint8_t  dLineLen = 0;
 
 // The GPS2 port set to the XIAO or off, but a GNSS receiver sends on it (zXiao.ino hands over every byte):
@@ -90,20 +90,27 @@ static uint8_t  gps2HelloPos = 0;         // the XIAO's hello, looked for in the
 static uint32_t gps2SniffBytes = 0;       // bytes on the port while it is not the second F9P's
 
 bool dualF9pOn()  { return cfg.xiaoOff == GPS2_AUTO && gps2F9p; }
+// The implement's receiver in the GPS2 slot (Settings, GPS2 port: the implement's receiver; zImplementRx.ino): an F9P
+// or a UM982 on the implement, its positions to UDP 9990. Not on a module that is itself an implement's GPS (it has
+// its own receiver on Serial7 for that).
+bool gps2ImplOn() { return cfg.xiaoOff == GPS2_IMPLEMENT && !implementMode(); }
+// A receiver of ours on the GPS2 port: the tractor's second F9P or the implement's receiver
+bool gps2Receiver() { return dualF9pOn() || gps2ImplOn(); }
 bool gps2XiaoOn() { return cfg.xiaoOff == GPS2_AUTO && !gps2F9p; }    // the XIAO bridge (it waits for the hello)
 static bool gps2Steering() { return watchdogTimer < WATCHDOG_THRESHOLD; }   // autosteer engaged (as zWeb.ino)
 
 // Short: it goes into the [boot] and [web] settings lines, which are at most LOG_LINE_LEN - 1 characters
 const char* gps2Name()
 {
-    return cfg.xiaoOff == GPS2_OFF ? "off" : gps2F9p ? "auto: F9P" : xiaoDetected ? "auto: XIAO" : "auto";
+    return cfg.xiaoOff == GPS2_OFF ? "off" : cfg.xiaoOff == GPS2_IMPLEMENT ? (implementMode() ? "implement rx (not here)" : "implement rx")
+         : gps2F9p ? "auto: F9P" : xiaoDetected ? "auto: XIAO" : "auto";
 }
 
 // Serial2 at the speed of what is on the GPS2 port (at start-up, and when the setting changes; 460800
 // for both, it restarts the port anyway)
 void gps2Begin()
 {
-    const uint8_t want = dualF9pOn() ? 2 : 1;
+    const uint8_t want = gps2Receiver() ? 2 : 1;
     if (want == dualBaud) return;
     Serial2.begin(want == 2 ? DUALF9P_BAUD : XIAO_BAUD);         // (its buffers: xiaoSetup, zXiao.ino)
     dualBaud = want;
@@ -274,7 +281,8 @@ void dualF9pProcess()
     if (cfg.xiaoOff == GPS2_AUTO && !gps2F9p && !xiaoDetected && gps2ReceiverSeen() && !gps2Steering())
         gps2Take(true, "a GNSS receiver sends valid data on it");
     gps2Begin();
-    if (!dualF9pOn() || rxCkOwns(RXCK_GPS2)) return;     // (the receiver check is searching for its baud rate)
+    if (!gps2Receiver() || rxCkOwns(RXCK_GPS2)) return;  // (the receiver check is searching for its baud rate)
+    const bool impl = gps2ImplOn();
     const uint32_t now = millis();
     if (dSt && now - dLastMs > 100) dSt = 0;               // a frame cut off: forget it
     // AiO_WEB 4 Nov 2026: its temperature, a UBX-MON-SYS poll every RX_TEMP_MS while its RELPOSNED arrives and the
@@ -295,7 +303,8 @@ void dualF9pProcess()
         rxCkBytes[RXCK_GPS2]++;
         dLastMs = now;
         // a XIAO on the port after all (it says hello in plain ASCII): back to listening, autosteer off
-        if (b == (uint8_t)GPS2_HELLO[gps2HelloPos])
+        if (impl) {}                                       // (the implement's receiver: the port is set to it by hand)
+        else if (b == (uint8_t)GPS2_HELLO[gps2HelloPos])
         {
             if (++gps2HelloPos == sizeof(GPS2_HELLO) - 1)
             {
@@ -307,7 +316,11 @@ void dualF9pProcess()
         // NMEA between the UBX frames: a fresh F9P, not set up as the second F9P yet, sends GGA and the rest
         // instead of the RELPOSNED. Valid sentences count as valid data, so the receiver check can identify
         // it, check it and load the AgOpenGPS settings (zRxCheck.ino refuses all that on "nothing valid").
-        if (dSt == 0 && dualNmeaByte(b)) { rxCkGood[RXCK_GPS2]++; dualF9pNmea++; dualF9pNmeaMs = msStamp(now); }
+        if (dSt == 0 && dualNmeaByte(b))
+        {
+            rxCkGood[RXCK_GPS2]++; dualF9pNmea++; dualF9pNmeaMs = msStamp(now);
+            if (impl) implRxLine(dLine);                   // the implement's GGA, VTG, HPR (zImplementRx.ino)
+        }
         switch (dSt)
         {
             case 0: if (b == 0xB5) { dSt = 1; dLineLen = 0; } break;
@@ -332,7 +345,7 @@ void dualF9pProcess()
                 if (b == dCkB)
                 {
                     rxCkGood[RXCK_GPS2]++;
-                    if (dCls == 0x01 && dId == 0x3C) relPosNed(dBuf, dLen);
+                    if (dCls == 0x01 && dId == 0x3C) { if (!impl) relPosNed(dBuf, dLen); }   // (never the tractor's heading from the implement)
                     else if (dCls == 0x0A && dId == 0x39)             // MON-SYS: our temperature poll (tempValue at 18)
                     {
                         if (dLen >= 19)
@@ -351,6 +364,7 @@ void dualF9pProcess()
             default: dSt = 0; dualF9pBad++; break;
         }
     }
+    if (impl) implRxTick();                                // its epoch out on time, its set-up (zImplementRx.ino)
 }
 
 // Web page: Status, dual card (zWeb.ino)

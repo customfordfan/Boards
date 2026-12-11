@@ -36,6 +36,7 @@ void udpNtrip()
       const int n = Eth_udpNtrip.read(Eth_NTRIP_packetBuffer, sizeof(Eth_NTRIP_packetBuffer));
       if (n <= 0) break;
       if (!rxCkOwns(RXCK_GPS)) SerialGPS->write(Eth_NTRIP_packetBuffer, n);   // (not while the receiver check searches its baud rate)
+      gps2Rtcm((const uint8_t*)Eth_NTRIP_packetBuffer, n);                   // the implement's receiver in the GPS2 slot too (zImplementRx.ino)
       statusNoteRtcm((const uint8_t*)Eth_NTRIP_packetBuffer, (uint16_t)n);   // [status] messages, web page (zStatus.ino)
       total += n;
     }

@@ -6,7 +6,7 @@ It is the official AgOpenGPS AiO v4 Teensy firmware (`AIO_v4_Firmware_Keya_CANBU
 
 > **Not tried on a tractor yet:** the dual F9P, the Keya motor, steering with a BNO085. Check them on the bench first.
 
-**Contents:** [What it adds](#what-it-adds-to-the-official-aio-v4-firmware) · [Changelog](#changelog) · [Compiling and first install](#compiling-and-first-install) · [Web page](#web-page) · [GPS receiver](#gps-receiver) · [IMU](#imu-tm171-or-bno085) · [Dual F9P](#dual-f9p-second-f9p-on-the-gps2-port) · [Steering](#steering) · [Autosteer safety](#autosteer-safety) · [Network stack](#network-stack) · [Main loop](#main-loop) · [Inputs](#inputs) · [Output to the program](#output-to-the-program-udp-9999) · [Setting up](#setting-up) · [Compile-time settings](#compile-time-settings-top-of-zhandlersino) · [Messages](#messages) · [LEDs](#leds) · [Files](#files) · [XIAO ESP32C3 / ESP32S3](#xiao-esp32c3--esp32s3) · [Credits and licence](#credits-and-licence)
+**Contents:** [What it adds](#what-it-adds-to-the-official-aio-v4-firmware) · [Changelog](#changelog) · [Compiling and first install](#compiling-and-first-install) · [Web page](#web-page) · [GPS receiver](#gps-receiver) · [IMU](#imu-tm171-or-bno085) · [Dual F9P](#dual-f9p-second-f9p-on-the-gps2-port) · [The implement's receiver in GPS2](#the-implements-receiver-in-the-gps2-slot) · [Steering](#steering) · [Autosteer safety](#autosteer-safety) · [Network stack](#network-stack) · [Main loop](#main-loop) · [Inputs](#inputs) · [Output to the program](#output-to-the-program-udp-9999) · [Setting up](#setting-up) · [Compile-time settings](#compile-time-settings-top-of-zhandlersino) · [Messages](#messages) · [LEDs](#leds) · [Files](#files) · [XIAO ESP32C3 / ESP32S3](#xiao-esp32c3--esp32s3) · [Credits and licence](#credits-and-licence)
 
 ## What it adds to the official AiO v4 firmware
 
@@ -21,7 +21,8 @@ It is the official AgOpenGPS AiO v4 Teensy firmware (`AIO_v4_Firmware_Keya_CANBU
 | **Steering settings** | fixed in the code | on the page: minimum and maximum speed, soft start, kickout delay (pressure or current sensor). The wheelbase comes from AgOpenWeb; its maximum wheel angle and minimum steering speed are shown. |
 | **Diagnostics** | serial prints | `[boot]` and `[status]` messages on the page, a diagnostic report file, why the Teensy last started (with the crash address), the longest loop time. |
 | **Network** | NativeEthernet as it comes | the network stack runs from the loop (a browser could crash the Teensy); 8 KB buffers. |
-| **XIAO ESP32 on the GPS2 port** | none | its own WiFi network and page: module status, messages, settings, update over WiFi; a [WiFi bridge](#wifi-bridge) for a tablet with no network cable. |
+| **XIAO ESP32 on the GPS2 port** | none | its own WiFi network and page: module status, messages, settings, update over WiFi; a [WiFi bridge](#wifi-bridge) that gives a tablet with no network cable the GPS, the page and the corrections, but never steers. |
+| **Implement's receiver** | none | an F9P or a UM982 in the GPS2 slot on the implement, its positions to UDP 9990 for the implement steering, with no second board ([The implement's receiver in GPS2](#the-implements-receiver-in-the-gps2-slot)). |
 | **LEDs** | link, heading source | the AiO 26 meanings: program talking, fix quality with an RTCM flick, steering state and faults. The in-between state alternates red and green, readable through a panel window. |
 | **Machine module** | none | a Machine tab that shows the machine module on UDP 9999: the official Machine_UDP_v5, the AiO v26's machine part, the sprayer module or the seed drill module (several at once), their sections, and the sprayer's pressure, flow, rate and alarms (PGN 160 and 161). |
 
@@ -30,7 +31,7 @@ The board accepts:
 - **GPS**: UM982 (dual antenna), u-blox F9P / X20P (single antenna), or a second F9P on the GPS2 port
 - **IMU**: TM171 or BNO085
 - **steering**: hydraulic valve or motor through a Cytron or IBT2 driver, Danfoss valve, or Keya motor on CAN
-- **optional**: a Seeed XIAO ESP32C3 / ESP32S3 on the GPS2 port (the port takes the XIAO or the second F9P, one at a time)
+- **optional**: a Seeed XIAO ESP32C3 / ESP32S3 on the GPS2 port (the port takes the XIAO, the second F9P or the implement's receiver, one at a time)
 
 ## Changelog
 
@@ -38,6 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 11 Dec 2026 | customfordfan's copy. [The implement's receiver in the GPS2 slot](#the-implements-receiver-in-the-gps2-slot): an F9P or a UM982 on the implement, its positions to UDP 9990, the corrections passed to it too, no second board. **Set up the receivers automatically** can be switched off ([Settings](#settings)). The [WiFi bridge](#wifi-bridge) never steers: updates, the page, the GPS and corrections only. Not compiled here. |
 | 10 Dec 2026 | [Implement mode](#implement-mode): the page and its question say renatorgr/AgOpenWeb reads the positions (Network IO > Implement GPS), not "for a logger, never to AgOpenWeb"; its Messages say nothing goes to the program's 9999. |
 | 8 Dec 2026 | GitHub puts the compiled `.hex` here after a merge ([Compiling and first install](#compiling-and-first-install)). Board LEDs: AiO 26 or old AiO v4 meanings ([LEDs](#leds)). After a restart with an X20P, no UM982 card until the receiver is known ([The tabs](#the-tabs)); GNSS Setup row back. |
 | 7 Dec 2026 | A firmware update with AgOpenWeb open stopped after 15 s on both boards: the program's packets filled the network stack's memory. They are now dropped while the file comes in ([Firmware update](#firmware-update-over-the-network)). Not compiled here. |
@@ -259,6 +261,15 @@ Automatic: a XIAO ESP32 (its hello) or a second F9P (its UBX or NMEA data) is fo
 
 - Settings shows what was found.
 - A "second F9P" saved by an earlier build loads as automatic.
+- **The implement's receiver**: the receiver in the GPS2 slot is on the implement ([The implement's receiver in GPS2](#the-implements-receiver-in-the-gps2-slot)). Chosen by hand, never found by itself (a second F9P there is the tractor's dual-antenna heading). Not offered on a module whose role is Implement. A build without it loads the choice as automatic.
+
+#### Receiver set-up
+
+**Set up the receivers automatically** (on from new): once per start, with autosteer off, a receiver found at another baud
+rate is set to 460800 and one that lacks what the Teensy needs gets the AgOpenGPS settings ([Receiver check](#receiver-check-gps-tab)).
+Off: nothing is written to a receiver by itself (a receiver set up by hand or by another program stays as it is); the check
+still says what is missing, and the GPS tab's buttons still load the settings when pressed. Kept in a record of its own
+(EEPROM 260); **Restore defaults** puts it back on. `[web]` says each change.
 
 #### Soft start
 
@@ -1065,6 +1076,34 @@ AgOpenWeb and AgIO both send a hello (PGN 200) once a second. They differ in the
 - The other program needs 3 hellos in a row to take over.
 - If a future AgIO computes that checksum, choose AgOpenGPS by hand.
 
+## The implement's receiver in the GPS2 slot
+
+For steering the tractor so the implement stays on its line (renatorgr/AgOpenWeb's *Steer the tractor for the implement*)
+with **one board**: the tractor's receiver in the GPS1 slot, the implement's receiver in the GPS2 slot, its antenna or
+antennas on the implement. Settings, **GPS2 port: the implement's receiver**. AiO v4.5 Micro and Standard: both slots take an
+F9P or a UM982 board of the plug-in shape.
+
+- **Any mix**: the tractor on an F9P with the IMU, or on a UM982; the implement on a single F9P or on a UM982 with its own two
+  antennas (across the implement, as the tractor's).
+- **Its positions go to UDP 9990**, one sentence a fix, as a [separate implement board's](#implement-mode): `$PAOGI` with the
+  implement's own roll (the UM982's HPR, degrees) when this epoch's dual heading is good (QF 4, or 5 with *Accept a float
+  heading*), else `$PANDA` with heading 65535 and roll 0, so AgOpenWeb takes the tractor's roll for it. No WORK field (the
+  module's WORK input is the tractor's). Never to the program's 9999: the tractor's receiver is the only GPS the program steers
+  with, and the tractor's sentences are as before.
+- **The IMU stays the tractor's**: it is on the tractor's board.
+- **Corrections**: everything the module passes to the tractor's receiver (NTRIP on UDP 2233, the radio, the USB) is written to
+  the GPS2 slot too (Teensy TX2, the slot's receive pin on both boards; never while the receiver check searches its baud
+  rate; what the port cannot take at once is counted and dropped, never waited for). Status, the implement's receiver:
+  `rtcmKB`, `rtcmDrop`. The GPS1 receiver gets the single settings (`Single.txt`), so the moving-base line from GPS1 to GPS2
+  carries no corrections.
+- **Set up automatically** (unless switched off, [Receiver set-up](#receiver-set-up)): an F9P by the receiver check
+  (`Single.txt`); a UM982 found at another baud rate is set to 460800 (`CONFIG COM1/2/3 460800`, `SAVECONFIG`), and one that
+  sends no GGA or VTG at 10 Hz is asked `VERSIONA`, then gets `ConfigUM982D.txt` and `SAVECONFIG`, once per start, with
+  autosteer off (`[status] GPS2 (implement's receiver): ...`). A UM982 that already sends GGA, VTG and HPR is left as it is.
+- **Not with the XIAO**: one port, one use. A spare board on the implement ([Implement mode](#implement-mode)) still works as
+  before, for a set-up with the receiver on a board of its own.
+- `zImplementRx.ino`; the bytes are read by the GPS2 reader of `zDualF9P.ino`. Harness: `user_implement_rx.cpp`.
+
 ## Implement mode
 
 A spare AiO board on an implement (a trailed seed drill), on the tractor's network, to measure where the implement really
@@ -1245,7 +1284,7 @@ No steady orange and no flicks. The GPS LED says where the heading comes from, n
 | `zHandlers.ino` | receiver sentences, epochs, standard / classic output |
 | `zReceiver.ino` / `.h` | receiver identification, u-blox and UM982 settings |
 | `zRxCheck.ino` / `.h`, `zRxConfig.h` | receiver check; the AgOpenGPS settings of AOGConfigOMatic |
-| `zDualF9P.ino` | GPS2 port, second F9P |
+| `zDualF9P.ino` | GPS2 port, second F9P, the reader of the implement's receiver |
 | `zImu.ino` / `.h`, `TM171.ino`, `BNO08x_AOG.*` | IMU detection and reading |
 | `KeyaCANBUS.ino` | Keya motor |
 | `zSafety.ino` / `.h` | WAS check, autosteer off, program's screen messages, watchdog, crash, start reason, the chip's temperature |
@@ -1258,6 +1297,7 @@ No steady orange and no flicks. The GPS LED says where the heading comes from, n
 | `zOTA.ino`, `FlashTxx.*` | firmware update |
 | `zXiao.ino` / `.h` | XIAO link |
 | `zImplement.ino` | [implement mode](#implement-mode): the positions to UDP 9990 |
+| `zImplementRx.ino` | [the implement's receiver in the GPS2 slot](#the-implements-receiver-in-the-gps2-slot) |
 | `Autosteer.ino`, `AutosteerPID.ino`, `zUdpNtrip.ino`, `zADS1115.*`, `zNMEAParser.h` | from the AgOpenGPS / Gunics firmware, changed (each file says how) |
 | `v4.5_AiO_WEB.ino.hex` | compiled firmware (Teensyduino 1.58) |
 | `v4.5_XIAO_ESP32/`, `v4.5_XIAO_ESP32_bin/` | the XIAO program, and compiled for the C3 and S3 |
@@ -1322,14 +1362,13 @@ For a tablet with **no network cable to the module** (no USB-Ethernet adapter).
 
 What the Teensy does (`zXiao.ino`, "the WiFi bridge"; `programPacket` and `progSend` in `Autosteer.ino`):
 
-- **A packet from the WiFi (PGN 146)** is taken as a packet on UDP 8888: hello, steering (254), settings (252, 251), machine (239, 229). The program's IP in Messages and on the page is the tablet's on the XIAO's network, with "on the XIAO's WiFi".
+- **Never steers** (customfordfan, 11 Dec 2026): a steering packet (254) from the WiFi is taken with its AutoSteer bit cleared, so the outputs stay off whatever it asks; a program there that asks to steer is told on its screen (PGN 221, "AutoSteer over WiFi is off: connect the tablet by cable") and in `[status]`, once a minute. A late or lost WiFi packet must never be what holds the wheels. Everything else stays: the GPS, the page, the corrections, firmware updates.
+- **A packet from the WiFi (PGN 146)** is taken as a packet on UDP 8888: hello, steering (254, never to steer: above), settings (252, 251), machine (239, 229). The program's IP in Messages and on the page is the tablet's on the XIAO's network, with "on the XIAO's WiFi".
 - **What goes to the program** (GPS sentences, PGN 253, 250, the hello replies and the texts for its screen) goes to the XIAO (PGN 148), and **not** on the network cable. A tablet on both would get everything twice, from two addresses.
 - **The cable comes first**: a program packet on the network cable in the last 3 s keeps the module the cable's. Packets from the WiFi are then not taken (counted, and said in Messages once per 30 s).
 - **The module is free again** after 3 s with nothing from the WiFi, or when the XIAO is gone. GPS then goes out on the network cable as before.
 - **Corrections (PGN 147)** are written to the receiver as those from UDP 2233, only while the program on the WiFi has the module.
 - **Subnet (PGN 201) and scan (PGN 202)** are not done from the WiFi: the subnet is for the network cable, and a change would restart the module under the tablet. Messages says so.
-- **A link that stops**: no steering data, so the steering watchdog turns the outputs off, as with a pulled cable.
-- **A press of the program's AutoSteer button is kept** until the steering loop (40 or 100 Hz, [Steering loop](#steering-loop)) has read it (since 30 Nov 2026). The program waits 30 ms after a press for that, but WiFi can deliver the press and the next packet together. Before, the second one hid the press.
 - **The Teensy's own frames** (status, log lines) wait for a nearly empty transmit buffer while the program is on the WiFi. So a GPS sentence never waits behind more than one of them.
 
 **This page through the XIAO**: a phone or tablet on the XIAO's own WiFi opens this page at the XIAO's address, port 8080 (http://192.168.5.1:8080/ with the bridge on).

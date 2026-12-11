@@ -710,22 +710,19 @@ SCENARIO(User::FieldFailures, "update-and-back", "Updates with the repository's 
 }
 
 // ---------------------------------------------------------------- the WiFi bridge (a tablet on the XIAO's own WiFi)
-SCENARIO(User::FieldFailures, "wifi-bridge-xiao-stops", "Steering through the XIAO's WiFi bridge, the XIAO stops (its plug, a restart), then comes back", { Kit::PumaCytron, Kit::F9pIbt2, Kit::Um982Keya })
+SCENARIO(User::FieldFailures, "wifi-bridge-xiao-stops", "A tablet on the XIAO's WiFi bridge (never steered for), the XIAO stops (its plug, a restart), then comes back", { Kit::PumaCytron, Kit::F9pIbt2, Kit::Um982Keya })
 {
     World w(kit);
     wifiTablet(w);
     w.startUp();
     w.tractor.kmh = 8;
     w.run(1000);
-    engageWifi(w, true);
-    w.run(8000);
-    must("steering", w.engaged(), "Steers for the program on the XIAO's WiFi");
+    bool toldScreen = false, toldLog = false;
+    must("never-steers", neverSteersOverWifi(w, 8000, toldScreen, toldLog), "Never steers for the program on the XIAO's WiFi");
+    must("told", toldScreen, "Tells its screen why");
     const size_t mark = w.aio.logMark();
     const uint32_t boots = w.aio.boots;
     w.xiao.fitted = false;                          // nothing more from the XIAO
-    const uint64_t off = msUntilOff(w, 5000);
-    note("xiao-off", fmt("outputs off %llu ms after the XIAO's last byte", (unsigned long long)off));
-    must("off-in-time", off <= 2600, "Outputs off within 2.6 s of the last steering packet", fmt("%llu ms", (unsigned long long)off));
     w.run(6000);
     must("stays-off", !w.engaged(), "Stays off while the XIAO is silent");
     tell("says-free", w.aio.logHas("the module is free again", mark), "Says the program on the XIAO's WiFi is gone", logSince(w, mark, 400));
@@ -744,7 +741,7 @@ SCENARIO(User::FieldFailures, "wifi-bridge-xiao-stops", "Steering through the XI
     reportRules(w);
 }
 
-SCENARIO(User::FieldFailures, "wifi-bridge-tablet-leaves", "Steering through the XIAO's WiFi bridge, the tablet loses the XIAO's WiFi", { Kit::PumaCytron, Kit::F9pDanfoss })
+SCENARIO(User::FieldFailures, "wifi-bridge-tablet-leaves", "A tablet on the XIAO's WiFi bridge (never steered for) loses the XIAO's WiFi", { Kit::PumaCytron, Kit::F9pDanfoss })
 {
     World w(kit);
     wifiTablet(w);
@@ -756,9 +753,8 @@ SCENARIO(User::FieldFailures, "wifi-bridge-tablet-leaves", "Steering through the
     const uint32_t net0 = w.netTo9999;
     w.tractor.kmh = 8;
     w.run(1000);
-    engageWifi(w, true);
-    w.run(8000);
-    must("steering", w.engaged(), "Steers for the program on the XIAO's WiFi");
+    bool toldScreen = false, toldLog = false;
+    must("never-steers", neverSteersOverWifi(w, 8000, toldScreen, toldLog), "Never steers for the program on the XIAO's WiFi");
     must("one-way", w.netTo9999 == net0, "Nothing for the program goes out on the network cable while it is on the WiFi (it would get everything twice)",
          fmt("%u datagrams to UDP 9999 on the cable in 9 s", w.netTo9999 - net0));
     st = w.status();
@@ -773,9 +769,7 @@ SCENARIO(User::FieldFailures, "wifi-bridge-tablet-leaves", "Steering through the
 
     const size_t mark = w.aio.logMark();
     w.tab.on = false;                               // out of the XIAO's range
-    const uint64_t off = msUntilOff(w, 5000);
-    must("off-in-time", off <= 2600, "Outputs off within 2.6 s of the last steering packet", fmt("%llu ms", (unsigned long long)off));
-    w.run(4000);
+    w.run(5000);
     st = w.status();
     must("free", st["xiao"]["bridge"].num() == 0, "After 3 s of silence the module is free again", fmt("bridge %g", st["xiao"]["bridge"].num()));
     tell("says-free", w.aio.logHas("the module is free again", mark), "Says the program on the XIAO's WiFi went silent", logSince(w, mark, 400));
@@ -788,7 +782,7 @@ SCENARIO(User::FieldFailures, "wifi-bridge-tablet-leaves", "Steering through the
 // A WiFi hop sometimes holds a packet back and lets it go with the next one. AgOpenWeb sends the packet with a changed
 // AutoSteer button and holds the next one 30 ms, so the firmware's 25 ms steering block sees the change; glued together,
 // the second (unchanged) packet came before that block and the press was lost (30 Nov 2026)
-SCENARIO(User::FieldFailures, "wifi-bridge-engage-glued", "Through the XIAO's WiFi bridge, every press of AgOpenWeb's AutoSteer button arrives glued to the next steering packet", allKits())
+SCENARIO(User::FieldFailures, "wifi-bridge-engage-glued", "Through the XIAO's WiFi bridge, every press of AgOpenWeb's AutoSteer button arrives glued to the next steering packet: never steered for", allKits())
 {
     World w(kit);
     w.cableIn = false;
@@ -798,26 +792,24 @@ SCENARIO(User::FieldFailures, "wifi-bridge-engage-glued", "Through the XIAO's Wi
     w.startUp();
     w.tractor.kmh = 8;
     w.run(1000);
-    int ons = 0, offs = 0;
-    std::string missed;
+    int steered = 0;
+    bool ever = false;
+    w.watchers.push_back([&] { if (w.engaged()) ever = true; });
     for (int k = 1; k <= 10; k++)
     {
         engageWifi(w, true);
         w.run(1500);
-        if (w.engaged()) ons++; else missed += fmt(" on %d", k);
+        if (w.engaged()) steered++;
         engageWifi(w, false);
-        w.expectOff("the program disengaged", 200);
         w.run(1500);
-        w.expectOffEnd();
-        if (!w.engaged()) offs++; else missed += fmt(" off %d", k);
     }
-    must("every-on", ons == 10, "Steers after every press of the screen's button (10 of 10)", fmt("%d of 10 (missed:%s)", ons, missed.empty() ? " none" : missed.c_str()));
-    must("every-off", offs == 10, "Stops after every press off (10 of 10)", fmt("%d of 10", offs));
+    w.watchers.pop_back();
+    must("never-on", !ever && steered == 0, "Never steers for a press of the screen's button over the WiFi (10 presses)", fmt("steered after %d presses", steered));
     reportRules(w);
 }
 
 // The module's page through the XIAO when the phone or the link fails, a tablet steering through the bridge all along
-SCENARIO(User::FieldFailures, "page-through-xiao-phone-leaves", "The module's page through the XIAO: the phone walks away mid-page, a XIAO that stops taking, a piece lost on the link", { Kit::PumaCytron, Kit::F9pIbt2 })
+SCENARIO(User::FieldFailures, "page-through-xiao-phone-leaves", "The module's page through the XIAO: the phone walks away mid-page, a XIAO that stops taking, a piece lost on the link (a tablet on the bridge, never steered for)", { Kit::PumaCytron, Kit::F9pIbt2 })
 {
     World w(kit);
     w.cableIn = false;
@@ -854,7 +846,8 @@ SCENARIO(User::FieldFailures, "page-through-xiao-phone-leaves", "The module's pa
     must("lost-not-served", lost.code == 0, "A request with a piece lost on the link is not served", fmt("HTTP %d", lost.code));
     const Http note2 = w.httpXiao("GET", "/api/note", "", {}, 3000);
     must("lost-not-saved", note2.jsonOk && note2.json["note"].s != text, "... and its half is not saved", note2.body.substr(0, 120));
-    must("still-steering", w.engaged() && fabsf(w.tractor.x) < 0.15f, "Steers on through all of it", fmt("%s, %.2f m off the line", w.engaged() ? "steering" : "not steering", w.tractor.x));
+    must("still-answered", !w.tab.heardPgn(253, w.now() - 2000).empty() && !w.engaged(), "The tablet on the bridge is answered through all of it, never steered for",
+         fmt("%zu PGN 253 in 2 s, %s", w.tab.heardPgn(253, w.now() - 2000).size(), w.engaged() ? "steering" : "not steering"));
     reportRules(w);
 }
 

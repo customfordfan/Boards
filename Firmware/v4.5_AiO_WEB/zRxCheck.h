@@ -44,6 +44,9 @@ void rxCheckLoop();                  // from loop()
 extern uint32_t dualF9pFrames;
 extern uint32_t dualF9pNmea;         // NMEA sentences with a valid checksum from the second F9P (not set up yet: it sends NMEA, no RELPOSNED)
 bool dualF9pOn();                    // the GPS2 port is the second F9P's (automatic: found on it)
+bool gps2ImplOn();                   // the GPS2 port is the implement's receiver (Settings; zImplementRx.ino)
+bool gps2Receiver();                 // either of the two
+void gps2Rtcm(const uint8_t* d, size_t n);   // corrections to the implement's receiver on the GPS2 port too
 void gps2AutoBoot();                 // just before the start-up judgement of the GPS2 port: maybe a receiver at another baud rate
 void gps2AutoScanDone(bool ublox);   // the baud rate search on the GPS2 port ended (a u-blox receiver found, or not)
 void dualF9pRestart();               // Serial2 back at 460800 after a baud rate search / change, the frame reader reset

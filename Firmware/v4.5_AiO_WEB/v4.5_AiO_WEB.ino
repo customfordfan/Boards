@@ -392,6 +392,7 @@ void loop()
         {
             SerialGPS->write(incoming_char);
         }
+        if (!passThroughGPS) { const uint8_t rb1 = (uint8_t)incoming_char; gps2Rtcm(&rb1, 1); }   // the implement's receiver in GPS2 too
     }
 
     // Read NMEA from the receiver (GGA, VTG, HPR): everything waiting, up to GNSS_READ_MAX bytes and one
@@ -431,6 +432,7 @@ void loop()
             if (n > (int)sizeof(rb)) n = sizeof(rb);
             for (int k = 0; k < n; k++) rb[k] = (uint8_t)SerialRTK.read();
             if (!rxCkOwns(RXCK_GPS)) SerialGPS->write(rb, n);
+            gps2Rtcm(rb, n);                     // the implement's receiver in the GPS2 slot too (zImplementRx.ino)
             statusNoteRadio(rb, (uint16_t)n);
         }
     }

@@ -37,7 +37,7 @@ static int8_t      implUnicast   = -1;      // the last one went to: 1 the progr
 // the module's own subnet: anything else is not the tractor's network.
 void implementNoteProgram(const uint8_t* ip, bool hello)
 {
-    if (!implementMode()) return;
+    if (!implementMode() && !gps2ImplOn()) return;           // (an implement board, or the implement's receiver in GPS2)
     if (ip[0] != Eth_myip[0] || ip[1] != Eth_myip[1] || ip[2] != Eth_myip[2] || ip[3] == 0 || ip[3] == 255) return;
     const uint32_t now = millis();
     if (!hello && implHelloMs != 0 && now - implHelloMs < IMPL_PROGRAM_GONE_MS) return;   // the hello's address stands

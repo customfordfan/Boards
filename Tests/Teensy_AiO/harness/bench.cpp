@@ -364,6 +364,8 @@ World::World(Kit kit) : ki(info(kit))
     rx.kind = ki.gnss;
     rx.on = ki.gnss != Gnss::None;
     rx.hpr = ki.gnss == Gnss::UM982;
+    rx2.on = false;
+    rx2.port = 2;
     imu.kind = ki.imu;
     imu.on = ki.imu != Imu::None;
     keya.fitted = ki.act == Act::Keya;
@@ -437,9 +439,14 @@ bool World::outputActive() const
 // An IBT2 driven as an IBT2 keeps its enable (pin 4) on while it steers, with both PWM at 0 when the wheels are
 // where they should be. Driven as a Cytron (the module's setting, from AgOpenWeb or its defaults), pin 4 is the
 // direction and pin 3 the relay, written as a plain output: only the outputs count then.
+// A Keya the same: the module keeps it enabled while it steers (KeyaCANBUS.ino SteerKeya: enable after every speed
+// command, disable only when it does not intend to steer), with speed 0 when the wheels are where they should be.
+// Counted by its speed alone, a module steering with the wheels exactly on the angle asked read as off (customfordfan,
+// 11 Dec 2026: was-unplugged-reengage on um982-keya, the module steering, its wheels at -11.79 deg asked -11.79).
 bool World::engaged() const
 {
     if (outputActive()) return true;
+    if (ki.act == Act::Keya) return aio.on() && keya.fitted && keya.powered && keya.enabled;
     const auto& d = aio.dev;
     return ki.act == Act::IBT2 && aio.on() && d.pwm[PIN_PWM2] >= 0 && d.mode[PIN_DIR] == OUTPUT && d.level[PIN_DIR];
 }
@@ -526,13 +533,21 @@ static std::string latLon(double deg, bool lat)
 
 void World::tickGnss(uint64_t ms)
 {
-    Receiver& r = rx;
+    tickReceiver(rx, ms);
+    if (rx2.on || !rx2.wire.empty()) tickReceiver(rx2, ms);
+}
+
+void World::tickReceiver(Receiver& r, uint64_t ms)
+{
     if (r.on && r.rateHz > 0 && ms - r.lastEpochMs >= (uint64_t)(1000 / r.rateHz))
     {
         r.lastEpochMs = ms;
         r.epochs++;
         const double lat0 = 39.5, lon0 = -8.0;
-        const double lat = lat0 + tractor.y / 111320.0, lon = lon0 + tractor.x / (111320.0 * cos(lat0 * M_PI / 180.0));
+        const double hr = tractor.headingDeg * M_PI / 180.0;
+        const double ex = tractor.x - r.behindM * sin(hr), ny = tractor.y - r.behindM * cos(hr);
+        const double lat = lat0 + ny / 111320.0, lon = lon0 + ex / (111320.0 * cos(lat0 * M_PI / 180.0));
+        const float roll = std::isnan(r.rollDeg) ? tractor.rollDeg : r.rollDeg;
         const uint64_t tod = 36000000ull + ms;                    // 10:00:00 + the bench's time
         char t[16];
         snprintf(t, sizeof(t), "%02u%02u%02u.%02u", (unsigned)(tod / 3600000 % 24), (unsigned)(tod / 60000 % 60), (unsigned)(tod / 1000 % 60),
@@ -549,10 +564,10 @@ void World::tickGnss(uint64_t ms)
             s += nmeaSum(b);
             const double kn = tractor.kmh / 1.852;
             snprintf(b, sizeof(b), "%sVTG,%.2f,T,,M,%.3f,N,%.3f,K,%c", talker, tractor.headingDeg, kn, tractor.kmh, r.fix == '0' ? 'N' : 'D');
-            s += nmeaSum(b);
+            if (r.vtg) s += nmeaSum(b);
             if (r.kind == Gnss::UM982 && r.hpr)
             {
-                snprintf(b, sizeof(b), "GNHPR,%s,%.2f,%.2f,%.2f,%d,%d,1.0,0000", t, tractor.headingDeg, tractor.rollDeg, 0.0, r.fix == '4' ? 4 : 5, r.sats);
+                snprintf(b, sizeof(b), "GNHPR,%s,%.2f,%.2f,%.2f,%d,%d,1.0,0000", t, tractor.headingDeg, roll, 0.0, r.fix == '4' ? 4 : 5, r.sats);
                 s += nmeaSum(b);
             }
         }
@@ -572,6 +587,39 @@ void World::tickGnss(uint64_t ms)
         port.put(c);
     }
     if (r.wire.empty()) r.credit = 0;
+}
+
+// The implement's receiver on the GPS2 port: what the module sends it (corrections, commands). A UM982 takes its
+// commands line by line, as on its COM port: the baud rate, its VTG, SAVECONFIG; each answered "$command,..., OK".
+void World::receiverHears(Receiver& r, const uint8_t* p, size_t n)
+{
+    r.bytesFromModule += n;
+    r.fromModule.append((const char*)p, n);
+    if (r.fromModule.size() > 8192) r.fromModule.erase(0, 4096);
+    if (r.kind != Gnss::UM982) return;
+    for (size_t k = 0; k < n; k++)
+    {
+        const char c = (char)p[k];
+        if (c == '\r' || c == '\n')
+        {
+            const std::string l = r.cmdIn;
+            r.cmdIn.clear();
+            if (l.size() < 4 || !isupper((unsigned char)l[0])) continue;
+            r.cmds.push_back(l);
+            if (l == "GPVTG 0.1") r.vtg = true;
+            if (l == "GPHPR 0.1") r.hpr = true;
+            if (l == "SAVECONFIG") r.saved = true;
+            if (l.find("COM") != std::string::npos && l.find("460800") != std::string::npos && r.baud != 460800) { r.baud = 460800; r.baudChanges++; }
+            if (r.answers)
+            {
+                const std::string a = nmeaSum("command," + l + ",response: OK");
+                for (char ch : a) r.wire.push_back((uint8_t)ch);
+            }
+            continue;
+        }
+        if (c >= 0x20 && c <= 0x7E && r.cmdIn.size() < 120) r.cmdIn += c;
+        else r.cmdIn.clear();
+    }
 }
 
 // ---------------------------------------------------------------- the IMU
@@ -842,6 +890,7 @@ void World::tickNetwork(uint64_t ms)
         if (!s.baud || s.tx.empty()) continue;
         size_t n = std::max<size_t>(1, s.baud / 10000);
         n = std::min(n, s.tx.size());
+        if (i == rx2.port && rx2.on && s.baud == rx2.baud) receiverHears(rx2, s.tx.data(), n);
         if (i == rx.port && rx.on && s.baud == rx.baud)
         {
             rx.bytesFromModule += n;
