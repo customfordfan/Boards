@@ -439,9 +439,14 @@ bool World::outputActive() const
 // An IBT2 driven as an IBT2 keeps its enable (pin 4) on while it steers, with both PWM at 0 when the wheels are
 // where they should be. Driven as a Cytron (the module's setting, from AgOpenWeb or its defaults), pin 4 is the
 // direction and pin 3 the relay, written as a plain output: only the outputs count then.
+// A Keya the same: the module keeps it enabled while it steers (KeyaCANBUS.ino SteerKeya: enable after every speed
+// command, disable only when it does not intend to steer), with speed 0 when the wheels are where they should be.
+// Counted by its speed alone, a module steering with the wheels exactly on the angle asked read as off (customfordfan,
+// 11 Dec 2026: was-unplugged-reengage on um982-keya, the module steering, its wheels at -11.79 deg asked -11.79).
 bool World::engaged() const
 {
     if (outputActive()) return true;
+    if (ki.act == Act::Keya) return aio.on() && keya.fitted && keya.powered && keya.enabled;
     const auto& d = aio.dev;
     return ki.act == Act::IBT2 && aio.on() && d.pwm[PIN_PWM2] >= 0 && d.mode[PIN_DIR] == OUTPUT && d.level[PIN_DIR];
 }
