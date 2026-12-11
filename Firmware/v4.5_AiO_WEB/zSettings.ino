@@ -81,7 +81,7 @@ static void settingsSanitize(WebSettings& s)
     if (s.epochWaitMs < 20 || s.epochWaitMs > 100)                   s.epochWaitMs = d.epochWaitMs;
     if (s.tm171SwapRollPitch > 1)                                    s.tm171SwapRollPitch = d.tm171SwapRollPitch;
     if (s.tm171YawSign != 0 && s.tm171YawSign != 1 && s.tm171YawSign != -1) s.tm171YawSign = d.tm171YawSign;
-    if (s.xiaoOff != GPS2_OFF)                                       s.xiaoOff = GPS2_AUTO;   // (GPS2_F9P: found by itself now)
+    if (s.xiaoOff != GPS2_OFF && s.xiaoOff != GPS2_IMPLEMENT)        s.xiaoOff = GPS2_AUTO;   // (GPS2_F9P: found by itself now)
     if (s.autoSet > 1)                                               s.autoSet = 1;
     if (s.wasCheckOff > 1)                                           s.wasCheckOff = d.wasCheckOff;
     if (s.wdtOff > 1)                                                s.wdtOff = d.wdtOff;
@@ -142,6 +142,7 @@ void settingsLoad()
     noteLoad();                       // the installation note, its own place in the EEPROM
     roleLoad();                       // tractor or implement, its own place too (zSettings.h)
     ledModeLoad();                    // the LED meanings, their own place too (zSettings.h)
+    rxAutoLoad();                     // the receivers set up automatically or not, their own place too (zSettings.h)
 }
 
 void settingsSave()
@@ -263,4 +264,28 @@ FLASHMEM void ledModeSave(uint8_t mode)
     EEPROM.update(LEDMODE_EEPROM_ADDR + 3, (uint8_t)(mode ^ 0xA5));
     EEPROM.update(LEDMODE_EEPROM_ADDR, (uint8_t)(LEDMODE_MAGIC & 0xFF));
     ledMode = mode;
+}
+
+// ---------------------------------------------------------------- the receivers set up automatically (zSettings.h)
+bool rxAutoOff = false;
+
+// A blank record, a damaged one or what another firmware wrote there: on, as every build before this one.
+FLASHMEM void rxAutoLoad()
+{
+    uint8_t b[4];
+    for (uint8_t i = 0; i < 4; i++) b[i] = EEPROM.read(RXAUTO_EEPROM_ADDR + i);
+    rxAutoOff = (uint16_t)(b[0] | (b[1] << 8)) == RXAUTO_MAGIC && b[2] == 1 && b[3] == (uint8_t)(1 ^ 0xA5);
+}
+
+// Only on a change, written as the LED meanings are: a power cut in the middle leaves a record that reads as on.
+FLASHMEM void rxAutoSave(bool off)
+{
+    if (off == rxAutoOff) return;
+    const uint8_t v = off ? 1 : 0;
+    EEPROM.update(RXAUTO_EEPROM_ADDR, 0);
+    EEPROM.update(RXAUTO_EEPROM_ADDR + 1, (uint8_t)(RXAUTO_MAGIC >> 8));
+    EEPROM.update(RXAUTO_EEPROM_ADDR + 2, v);
+    EEPROM.update(RXAUTO_EEPROM_ADDR + 3, (uint8_t)(v ^ 0xA5));
+    EEPROM.update(RXAUTO_EEPROM_ADDR, (uint8_t)(RXAUTO_MAGIC & 0xFF));
+    rxAutoOff = off;
 }

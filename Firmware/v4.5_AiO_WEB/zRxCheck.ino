@@ -288,12 +288,18 @@ static const char* ckModel(uint8_t port);
 // F9P DualRelPos.txt. (An X20P with a second F9P would need a DualPosition file of its own: not made yet.)
 static uint8_t ckUbxRole(uint8_t port)
 {
+    if (port == RXCK_GPS2 && gps2ImplOn()) return strstr(ckModel(port), "X20P") != nullptr ? RXCFG_ROLE_X20P : RXCFG_ROLE_SINGLE;   // the implement's own receiver: a single one
     if (port == RXCK_GPS2) return RXCFG_ROLE_RELPOS;
     if (dualF9pOn()) return RXCFG_ROLE_DUALPOS;
     return strstr(ckModel(port), "X20P") != nullptr ? RXCFG_ROLE_X20P : RXCFG_ROLE_SINGLE;
 }
 
-static bool ckPortActive(uint8_t port) { return port == RXCK_GPS || dualF9pOn(); }
+// For the implement's receiver in the GPS2 slot (zImplementRx.ino, earlier in the build: it cannot see zRxConfig.h nor ck)
+uint8_t     rxCkUm982dCount()          { return RXCFG_UM982D_N; }
+const char* rxCkUm982dCmd(uint8_t i)   { return i < RXCFG_UM982D_N ? RXCFG_UM982D[i] : ""; }
+bool        rxCkGps2Ublox()            { return strstr(ck[RXCK_GPS2].model, "F9P") != nullptr || strstr(ck[RXCK_GPS2].model, "X20P") != nullptr; }
+
+static bool ckPortActive(uint8_t port) { return port == RXCK_GPS || gps2Receiver(); }
 
 static const char* ckModel(uint8_t port) { return port == RXCK_GPS ? rxModel : ck[RXCK_GPS2].model; }
 static const char* ckFw(uint8_t port)    { return port == RXCK_GPS ? rxFw : ck[RXCK_GPS2].fw; }
@@ -436,7 +442,7 @@ static void cvProbe(uint8_t port)
 {
     uint8_t f[8];
     ckWrite(port, f, ckFrame(f, 0x0A, 0x04, nullptr, 0));          // UBX-MON-VER poll
-    if (port == RXCK_GPS)
+    if (port == RXCK_GPS || gps2ImplOn())                          // (a UM982 may be the implement's receiver in GPS2)
     {
         static const char VERSIONA[] = "\r\nVERSIONA\r\n";
         ckWrite(port, (const uint8_t*)VERSIONA, sizeof(VERSIONA) - 1);
@@ -590,7 +596,7 @@ FLASHMEM static void ckLoadBeginUm(bool single, bool automatic);
 FLASHMEM const char* rxCkStart(const char* what, uint8_t port, uint8_t um)
 {
     if (port > 1)                                     return "invalid port";
-    if (port == RXCK_GPS2 && !dualF9pOn())            return "no second F9P on the GPS2 port";
+    if (port == RXCK_GPS2 && !gps2Receiver())         return "no second F9P or implement receiver on the GPS2 port";
     if (ckOp != CKOP_NONE || ckChain)                 return "busy";
     if (port == RXCK_GPS && passThroughGPS)           return "the program's GPS tool has the receiver";
     if (port == RXCK_GPS && (ubxOp != UBXOP_NONE || umOp != UMOP_NONE)) return "busy";     // the GPS tab reads or writes
@@ -682,7 +688,7 @@ static bool ckSteerOn() { return watchdogTimer < WATCHDOG_THRESHOLD; }
 static bool ckAutoFree(uint8_t port)
 {
     if (ckSteerOn()) return false;
-    if (port == RXCK_GPS2) return dualF9pOn();
+    if (port == RXCK_GPS2) return gps2Receiver();
     return !passThroughGPS && ckGpsIdle();
 }
 
@@ -823,6 +829,7 @@ FLASHMEM static bool ckAutoNeeded(uint8_t port)
 FLASHMEM static bool ckAutoStart(uint8_t port)
 {
     CkPort& k = ck[port];
+    if (rxAutoOff) return false;                 // the Settings' switch: nothing is changed in a receiver by itself (zSettings.h)
     if (!ckAutoFree(port)) return false;
     const bool um = port == RXCK_GPS && rxKind == RX_UM982;
     // Found at another baud rate: the port stays at it and the AgOpenGPS settings do the rest (they set 460800).
@@ -831,10 +838,10 @@ FLASHMEM static bool ckAutoStart(uint8_t port)
     bool loadable;
     if (port == RXCK_GPS) loadable = rxIdState == RXID_WAIT || rxIdState == RXID_ASK ||                      // not identified yet: wait
                                      (rxKind == RX_UBLOX && ckHasSet(port)) || (um && (!umHasRead() || umTeensyPort() >= 0));
-    else                  loadable = k.chkRes == CKR_NONE || strstr(k.model, "F9P") != nullptr;
+    else                  loadable = k.foundKind != CKK_UNICORE && (k.chkRes == CKR_NONE || strstr(k.model, "F9P") != nullptr);
     if (ckRunBaud[port] && (ckAutoTried[port] & 2) && ckOp == CKOP_NONE) loadable = false;
     if (!(ckAutoTried[port] & 1) && k.scanRes == CKR_FOUND && k.found && k.found != CK_TEENSY_BAUD && !loadable &&
-        (port == RXCK_GPS ? k.foundKind != CKK_UNKNOWN : k.foundKind == CKK_UBLOX))
+        (port == RXCK_GPS ? k.foundKind != CKK_UNKNOWN : k.foundKind == CKK_UBLOX || (gps2ImplOn() && k.foundKind == CKK_UNICORE)))
     {
         ckAutoTried[port] |= 1;
         ckOp = CKOP_BAUD; ckPort = port; ckStep = 0; ckSaved = false;
@@ -923,6 +930,8 @@ FLASHMEM static void ckOpScan(uint32_t now)
     else if (++ckBaudI < CK_BAUD_N) { ckStep = 0; return; }
     else k.scanRes = CKR_NOTFOUND;
     const bool stay = k.scanRes == CKR_FOUND && k.found != CK_TEENSY_BAUD && (ckPort == RXCK_GPS ? k.foundKind != CKK_NMEA : k.foundKind == CKK_UBLOX);
+    // (a UM982 as the implement's receiver in the GPS2 slot: the port goes back to 460800 and the automatic set-up
+    // changes the receiver's baud rate, ckAutoStart; zImplementRx.ino loads its commands once it talks at 460800)
     if (stay) ckStayAt(ckPort, k.found);
     else      ckPortBack(ckPort);
     if (k.scanRes == CKR_FOUND)
@@ -960,7 +969,7 @@ FLASHMEM static void ckOpBaud(uint32_t now)
                 uint8_t f[20];
                 ckWrite(ckPort, f, ckFrame(f, 0x06, 0x8A, q, sizeof(q)));
             }
-            if (ckPort == RXCK_GPS && k.foundKind != CKK_UBLOX)
+            if ((ckPort == RXCK_GPS || gps2ImplOn()) && k.foundKind != CKK_UBLOX)   // (a UM982 as the implement's receiver too)
             {
                 static const char C[] = "\r\nCONFIG COM1 460800\r\nCONFIG COM2 460800\r\nCONFIG COM3 460800\r\n";
                 ckWrite(ckPort, (const uint8_t*)C, sizeof(C) - 1);
@@ -980,7 +989,7 @@ FLASHMEM static void ckOpBaud(uint32_t now)
             cvRead(ckPort);
             if (cvGood >= 3)
             {
-                if (ckPort == RXCK_GPS && k.foundKind != CKK_UBLOX)
+                if ((ckPort == RXCK_GPS || gps2ImplOn()) && k.foundKind != CKK_UBLOX)
                 {
                     static const char S[] = "SAVECONFIG\r\n";
                     ckWrite(ckPort, (const uint8_t*)S, sizeof(S) - 1);
@@ -1005,7 +1014,7 @@ FLASHMEM static void ckOpBaud(uint32_t now)
     if (k.baudRes == CKR_BAUD_OK)
     {
         StatusLog.line("[status] %s: the receiver is at 460800 baud now (was %lu)%s", ckWho(ckPort), (unsigned long)k.found,
-                       ckPort == RXCK_GPS && k.foundKind != CKK_UBLOX ? (ckSaved ? ", SAVECONFIG done" : ", SAVECONFIG not confirmed") : "");
+                       (ckPort == RXCK_GPS || gps2ImplOn()) && k.foundKind != CKK_UBLOX ? (ckSaved ? ", SAVECONFIG done" : ", SAVECONFIG not confirmed") : "");
         k.scanRes = CKR_NONE;
         k.found = 0;
     }
@@ -1441,7 +1450,7 @@ void rxCheckLoop()
         if (strcmp(id, ident)) { if (ident[0] && !rxCkBusy(RXCK_GPS)) ckForget(RXCK_GPS); ckCopy(ident, sizeof(ident), id, sizeof(id)); }
     }
     if (ckOp != CKOP_NONE && ckPort == RXCK_GPS && passThroughGPS) ckStop("the program's GPS tool took the receiver");
-    if (ckOp != CKOP_NONE && ckPort == RXCK_GPS2 && !dualF9pOn()) ckStop("the GPS2 port is no longer the second F9P's");
+    if (ckOp != CKOP_NONE && ckPort == RXCK_GPS2 && !gps2Receiver()) ckStop("the GPS2 port is no longer the second F9P's");
     if (ckOp == CKOP_NONE)
     {
         // the start-up check found no valid data: the baud rate is searched for (the GPS tab's work waits)
@@ -1473,7 +1482,7 @@ void rxCheckLoop()
             ck[RXCK_GPS].autoFor = rxIdMs;
             ckStartCheck(RXCK_GPS, false);
         }
-        else if (dualF9pOn() && !ck[RXCK_GPS2].autoDone && ck[RXCK_GPS2].health == CKH_OK)
+        else if (gps2Receiver() && !ck[RXCK_GPS2].autoDone && ck[RXCK_GPS2].health == CKH_OK)
         {
             ck[RXCK_GPS2].autoDone = true;
             ckStartCheck(RXCK_GPS2, false);

@@ -185,6 +185,15 @@ struct Receiver
     std::string fromModule;             // what the module sent it (commands, RTCM), the last bytes
     uint32_t bytesFromModule = 0;
     uint32_t baudChanges = 0;           // the module set it to 460800 (CONFIG COM1 460800 / UBX-CFG-VALSET)
+    // the implement's receiver (rx2 on the GPS2 port): where it is and its own roll
+    float    behindM = 0;               // its antenna this far behind the tractor's, on the tractor's heading
+    float    rollDeg = NAN;             // its roll (the implement's); NAN = the tractor's
+    // a UM982's port: what its commands do (customfordfan's implement receiver in GPS2)
+    bool     vtg = true;                // VTG output on (a UM982 fresh from the box, or set by hand without it: off)
+    bool     answers = true;            // answers each command with "$command,...,response: OK" (a Unicore)
+    std::string cmdIn;                  // a command line being read
+    std::vector<std::string> cmds;      // the commands it got, in order
+    bool     saved = false;             // SAVECONFIG got
 };
 
 struct ImuDev
@@ -330,6 +339,7 @@ public:
     Ads1115  ads;
     bool     adsFitted = true;
     Receiver rx;
+    Receiver rx2;                       // the implement's receiver in the GPS2 slot (off unless a scenario fits it)
     ImuDev   imu;
     Keya     keya;
     Switches sw;
@@ -392,6 +402,8 @@ private:
     void tick(uint64_t ms);
     void tickSteering(uint64_t ms);
     void tickGnss(uint64_t ms);
+    void tickReceiver(Receiver& r, uint64_t ms);
+    void receiverHears(Receiver& r, const uint8_t* p, size_t n);
     void tickImu(uint64_t ms);
     void tickKeya(uint64_t ms);
     void tickNetwork(uint64_t ms);

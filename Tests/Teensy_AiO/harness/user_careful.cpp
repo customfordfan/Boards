@@ -128,7 +128,7 @@ SCENARIO(User::Careful, "careful-pages", "Opens every page of the module's web s
 }
 
 // ---------------------------------------------------------------- the WiFi bridge: a tablet with no network cable
-SCENARIO(User::Careful, "careful-wifi-bridge", "A tablet with no network cable: AgOpenWeb on the XIAO's own WiFi steers through the XIAO (nothing in the module's network socket)", allKits())
+SCENARIO(User::Careful, "careful-wifi-bridge", "A tablet with no network cable: AgOpenWeb on the XIAO's own WiFi gets the GPS and corrections through the XIAO, and is never steered for", allKits())
 {
     World w(kit);
     w.cableIn = false;                              // no USB-Ethernet adapter, no cable
@@ -144,13 +144,14 @@ SCENARIO(User::Careful, "careful-wifi-bridge", "A tablet with no network cable: 
     w.tractor.kmh = 8;
     w.tractor.x = -1.0f;
     w.run(2000);
-    engageWifi(w, true);
     w.aio.resetLoopMax();
-    w.run(40000);
-    const float xte = fabsf(w.tractor.x);
-    must("follows-line", xte < 0.10f, "Follows the line (within 10 cm after 40 s)", fmt("%.2f m off the line, wheels %.1f deg", xte, w.tractor.wheelDeg));
-    must("wheels-follow", w.maxAbsErrDeg < 3.0f, "Wheels within 3 deg of the asked angle while steering", fmt("worst %.1f deg", w.maxAbsErrDeg));
-    must("loop-time", w.aio.loopMaxUs < 50000, "No loop() pass longer than 50 ms while steering (two steering periods)",
+    bool toldScreen = false, toldLog = false;
+    const bool never = neverSteersOverWifi(w, 20000, toldScreen, toldLog);
+    must("never-steers", never, "Never steers for the program on the XIAO's WiFi, its AutoSteer button on (WiFi is for updates and the page only)",
+         fmt("%.2f m off the line, wheels %.1f deg", w.tractor.x, w.tractor.wheelDeg));
+    must("told-screen", toldScreen, "Tells the program's screen why (PGN 221: AutoSteer over WiFi is off)");
+    must("told-log", toldLog, "Says so in the module's messages", w.aio.logLine("asks to steer"));
+    must("loop-time", w.aio.loopMaxUs < 50000, "No loop() pass longer than 50 ms with the program on the WiFi",
          fmt("%.1f ms", w.aio.loopMaxUs / 1000.0));
     const auto s253 = w.tab.heardPgn(253, w.now() - 10000);
     must("pgn253", s253.size() >= 90, "PGN 253 (wheel angle, switches) back for every steering packet", fmt("%zu in 10 s", s253.size()));
@@ -234,7 +235,7 @@ SCENARIO(User::Careful, "careful-wifi-bridge-cable-first", "Two tablets: one on 
     w.run(10000);
     must("wifi-answered", !w.tab.heardPgn(253, w.now() - 2000).empty() && w.tab.nmeaGga > 50, "... and is answered: PGN 253 and GPS through the XIAO",
          fmt("%zu PGN 253 in 2 s, %u GGA", w.tab.heardPgn(253, w.now() - 2000).size(), w.tab.nmeaGga));
-    must("wifi-steers", w.engaged() && fabsf(w.tractor.x) < 0.15f, "... and steers the tractor on its line",
+    must("wifi-not-steered", !w.engaged(), "... but is never steered for (WiFi is for updates and the page only)",
          fmt("%s, %.2f m off the line", w.engaged() ? "steering" : "not steering", w.tractor.x));
     w.status();
     reportRules(w);
@@ -244,7 +245,7 @@ SCENARIO(User::Careful, "careful-wifi-bridge-cable-first", "Two tablets: one on 
 // A phone on the XIAO's own WiFi has no way to the module's network: it opens http://<the XIAO>:8080/, and the XIAO
 // passes the request and the answer over the link (PGN 150 / 151, zXiao.ino). Here with a tablet steering through the
 // bridge at the same time, so the page shares the link with the steering.
-SCENARIO(User::Careful, "careful-page-through-xiao", "A phone on the XIAO's WiFi opens the module's page through the XIAO while a tablet steers through the bridge", { Kit::PumaCytron, Kit::Um982Keya })
+SCENARIO(User::Careful, "careful-page-through-xiao", "A phone on the XIAO's WiFi opens the module's page through the XIAO while a tablet on the bridge gets its GPS", { Kit::PumaCytron, Kit::Um982Keya })
 {
     World w(kit);
     w.cableIn = false;
@@ -256,7 +257,8 @@ SCENARIO(User::Careful, "careful-page-through-xiao", "A phone on the XIAO's WiFi
     w.run(2000);
     engageWifi(w, true);
     w.run(10000);
-    must("steering", w.engaged(), "Steers through the bridge before the page is opened");
+    must("answered", !w.tab.heardPgn(253, w.now() - 2000).empty() && !w.engaged(), "The tablet on the bridge is answered before the page is opened (never steered for)",
+         fmt("%zu PGN 253 in 2 s, %s", w.tab.heardPgn(253, w.now() - 2000).size(), w.engaged() ? "steering" : "not steering"));
 
     Http st0 = w.httpXiao("GET", "/api/status");
     must("status", st0.code == 200 && st0.jsonOk && st0.json["xiao"]["bridge"].num() == 2, "/api/status answers through the XIAO (and says the WiFi has the module)",
@@ -286,7 +288,7 @@ SCENARIO(User::Careful, "careful-page-through-xiao", "A phone on the XIAO's WiFi
     note("gga-gap", fmt("longest gap between two GGA lines to the program while the page went through: %llu ms", (unsigned long long)worstGap));
     must("gga-gap", worstGap < 300, "The program's GPS keeps coming while the page goes through (no gap over 0.3 s)", fmt("%llu ms", (unsigned long long)worstGap));
     must("loop", w.aio.loopMaxUs < 50000, "The page through the XIAO does not hold the steering loop (no pass over 50 ms)", fmt("%.1f ms", w.aio.loopMaxUs / 1000.0));
-    must("steering-on", w.engaged(), "Still steering after the page");
+    must("answered-on", !w.tab.heardPgn(253, w.now() - 2000).empty(), "The tablet still answered after the page");
 
     const size_t etAt = page.head.find("ETag: ");
     const std::string etag = etAt == std::string::npos ? "" : page.head.substr(etAt + 6, page.head.find("\r\n", etAt) - etAt - 6);
@@ -305,7 +307,7 @@ SCENARIO(User::Careful, "careful-page-through-xiao", "A phone on the XIAO's WiFi
     const Http st1 = w.httpXiao("GET", "/api/status");
     must("no-drop", st1.jsonOk && st1.json["xiao"]["brDrop"].num() == drop0, "No datagram for the program was dropped for the page",
          fmt("%g dropped", st1.json["xiao"]["brDrop"].num() - drop0));
-    must("follows-line", fabsf(w.tractor.x) < 0.15f, "Kept its line", fmt("%.2f m off the line", w.tractor.x));
+    must("not-steered", !w.engaged(), "Never steered for the tablet on the WiFi");
     reportRules(w);
 }
 

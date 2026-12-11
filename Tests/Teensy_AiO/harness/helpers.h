@@ -39,6 +39,21 @@ inline void engageWifi(World& w, bool on)
     if (w.ki.steerMode == 1) w.sw.steerClosed = on;
 }
 
+// The module never steers for a program on the XIAO's WiFi (customfordfan, 11 Dec 2026): its AutoSteer button on, run
+// for ms, the outputs watched all along. True: never engaged. Its screen is told (PGN 221) and the module's log says so.
+inline bool neverSteersOverWifi(World& w, uint32_t ms, bool& toldScreen, bool& toldLog)
+{
+    const size_t mark = w.aio.logMark(), screen0 = w.tab.screen.size();
+    bool ever = false;
+    w.watchers.push_back([&] { if (w.engaged()) ever = true; });
+    engageWifi(w, true);
+    w.run(ms);
+    w.watchers.pop_back();
+    toldScreen = w.tab.screenHas("AutoSteer over WiFi is off", screen0);
+    toldLog = w.aio.logHas("asks to steer: refused", mark);
+    return !ever;
+}
+
 // Started, driving at kmh, AgOpenWeb steering for ms
 inline void steerFor(World& w, float kmh, uint32_t ms)
 {

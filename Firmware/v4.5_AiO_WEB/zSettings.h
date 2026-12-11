@@ -22,6 +22,9 @@
 #define GPS2_AUTO 0     // automatic: the XIAO's or the second F9P's, found while running (zDualF9P.ino); "XIAO" before 26 Oct 2026
 #define GPS2_OFF  1
 #define GPS2_F9P  2     // "second F9P", chosen by hand before 26 Oct 2026: loaded as automatic (settingsLoad)
+#define GPS2_IMPLEMENT 3 // the implement's own receiver (zImplRx.ino, README "Implement receiver on the GPS2 port"): its
+                         // positions to UDP 9990, as an implement's module sends them; the tractor's receiver and IMU stay
+                         // the tractor's. A build without it loads 3 as automatic.
 
 enum OutputMode : uint8_t
 {
@@ -119,6 +122,17 @@ bool implementWorkClosed();                                    // ...the level t
 extern uint8_t ledMode;               // the LED meanings in use (zSettings.ino, ledModeLoad)
 void ledModeLoad();                   // from settingsLoad()
 void ledModeSave(uint8_t mode);       // the page (zWeb.ino): saved and used at once
+
+// Whether the Teensy sets the receivers up by itself (README "Receiver check", "Set up automatically"): on (the default), or
+// off for a receiver set up by hand (another rate, other messages) that must be left as it is. Off, the check still reads
+// and says what is missing, and the GPS tab's buttons still load the AgOpenGPS settings when pressed. A record of its own,
+// as the LED meanings: [magic, 2 bytes][1 = off][that ^ 0xA5]; blank, damaged or half written reads as on. "Restore
+// defaults" sets it back to on.
+#define RXAUTO_EEPROM_ADDR 260
+#define RXAUTO_MAGIC       0x5241      // "RA"
+extern bool rxAutoOff;                // true: nothing is written to a receiver unless the page's buttons ask (zSettings.ino)
+void rxAutoLoad();                    // from settingsLoad()
+void rxAutoSave(bool off);            // the page (zWeb.ino): saved and used at once
 
 // AiO_WEB, 3 Nov 2026: a free-text note about this installation (wiring, calibration values, what was changed and when),
 // typed on the web page (Settings tab) and kept in the EEPROM away from the settings block:

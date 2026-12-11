@@ -945,6 +945,8 @@ void programPacket(uint8_t* udpPacket, int got, IPAddress from, bool viaXiao)
 				prevGuidanceStatus = guidanceStatus;
 
 				guidanceStatus = autoSteerUdpData[7];
+				const bool wifiAsksSteer = viaXiao && bitRead(guidanceStatus, 0);
+				if (viaXiao) bitClear(guidanceStatus, 0);   // never steered over the XIAO's WiFi (below)
 				// AiO_WEB: a change is kept until the steering block (autosteerLoop, 40 or 100 Hz: Settings > Steering, steerLoopApply) has used it; it clears it. A
 				// second packet before that block no longer hides the press: AgOpenWeb holds the unchanged packets 30 ms
 				// for that block, but a WiFi hop (the XIAO's bridge) or a busy computer can deliver both together
@@ -959,7 +961,21 @@ void programPacket(uint8_t* udpPacket, int got, IPAddress from, bool viaXiao)
 
 				//Serial.println(gpsSpeed);
 
-				if ((bitRead(guidanceStatus, 0) == 0) || (gpsSpeed < 0.1) || (steerSwitch == 1))
+				// Never steered over the XIAO's WiFi (customfordfan, 11 Dec 2026): a lost or late WiFi packet must never be
+				// what holds or moves the wheels. The bridge stays for everything else (firmware updates, the page, the
+				// sections' relays); a program on the WiFi that asks to steer is told once a minute, by its screen and [status].
+				if (wifiAsksSteer)
+				{
+					static uint32_t wifiSteerToldMs = 0;
+					const uint32_t t = millis();
+					if (!wifiSteerToldMs || t - wifiSteerToldMs >= 60000UL)
+					{
+						wifiSteerToldMs = msStamp(t);
+						hwMessage("AutoSteer over WiFi is off: connect the tablet by cable", 8, true);
+						StatusLog.line("[status] The program on the XIAO's WiFi asks to steer: refused, the module steers only for a program on the cable");
+					}
+				}
+				if (viaXiao || (bitRead(guidanceStatus, 0) == 0) || (gpsSpeed < 0.1) || (steerSwitch == 1))
 				{
 					watchdogTimer = WATCHDOG_FORCE_VALUE; //turn off steering motor
 				}

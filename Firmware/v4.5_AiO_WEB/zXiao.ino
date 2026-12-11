@@ -841,7 +841,7 @@ static uint8_t xiaoByte(uint8_t b)
 void xiaoProcess()
 {
     const uint32_t now = millis();
-    if (dualF9pOn())                           // AiO_WEB: the GPS2 port is the second F9P's (zDualF9P.ino)
+    if (gps2Receiver())                        // AiO_WEB: the GPS2 port is the second F9P's or the implement's receiver (zDualF9P.ino)
     {
         if (xiaoDetected) xiaoDetected = false;
         xfLen = 0;

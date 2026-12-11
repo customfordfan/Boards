@@ -270,7 +270,10 @@ p.chk{text-align:right;margin:4px 0 0}
  <div class="opt"><span style="flex:1">Yaw direction<small>Automatic: learned in turns, from the antenna heading or, without it, from the GPS course.</small></span><select name="tm171YawSign"><option value="0">automatic</option><option value="1">+1</option><option value="-1">−1</option></select></div>
 </div>
 <div class="card"><h2>GPS2 port (Serial2)</h2>
- <div class="opt"><span style="flex:1">On the GPS2 port: <b id="gps2Now">–</b><small>Automatic finds a XIAO or a second F9P by itself. Off ignores the port.</small></span><select name="xiaoOff"><option value="0">automatic</option><option value="1">off</option></select></div>
+ <div class="opt"><span style="flex:1">On the GPS2 port: <b id="gps2Now">–</b><small>Automatic finds a XIAO or a second F9P by itself (a second F9P there gives the tractor its dual-antenna heading). Off ignores the port. The implement's receiver: the receiver in the GPS2 slot is on the implement (a single F9P, or a UM982 with its own two antennas) and its positions go to UDP 9990 for the implement steering, as a separate implement board's would; the tractor's receiver in the GPS1 slot and the IMU stay the tractor's. The XIAO's WiFi cannot be used then (one port for both).</small></span><select name="xiaoOff"><option value="0">automatic</option><option value="1">off</option><option value="3" class="noImpl">the implement's receiver</option></select></div>
+</div>
+<div class="card"><h2>Receiver set-up</h2>
+ <label class="opt"><input type="checkbox" name="rxAutoOn" value="1"><span>Set up the receivers automatically<small>On (default): once per start, with autosteer off, a receiver found at another baud rate is set to 460800 and one missing the AgOpenGPS settings gets them loaded. Off: the receivers are left exactly as they are (for a receiver set up by hand or by another program); the GPS tab's buttons still work when pressed.</small></span></label>
 </div>
 </div>
 <div class="card"><h2><span class="noImpl">Autosteer safety</span><span class="onlyImpl">Watchdog</span></h2>
@@ -725,7 +728,7 @@ function render(s){
   const xs=x.port===2?["GPS2 port: second F9P",""]:x.port===1?["GPS2 port off",""]:!x.on?["bridge off",""]:x.det?["connected","ok"]:x.hellos?["no hello","bad"]
    :s.up<10?["waiting for its hello…",""]:["not detected",""];   /* the XIAO says hello every 2 s, and needs a few seconds to start after a power on */
   set("xState",xs[0],xs[1]);
-  set("gps2Now",x.port===1?"ignored (off)":x.port===2?"a second F9P":x.det?"a XIAO ESP32":"nothing found yet");
+  set("gps2Now",x.port===1?"ignored (off)":x.port===3?"the implement's receiver":x.port===2?"a second F9P":x.det?"a XIAO ESP32":"nothing found yet");
   $("xiaoCard").classList.toggle("dim",x.port===2||x.port===1);   /* the port has the second F9P, or is off: the card is greyed */
   set("xHello",x.helloAgo<0?"never":ago(x.helloAgo));
   set("xTo",String(x.to));set("xFrom",String(x.from));set("xLast",x.lastPgn<0?"–":String(x.lastPgn));
@@ -1226,6 +1229,7 @@ function fillSettings(s){
  f.wasCheckOn.checked=s.wasCheckOff!=1;f.wdtOn.checked=s.wdtOff!=1;f.simMode.checked=s.simMode==1;
  selVal(f.steerMinKmhX10,s.steerMinKmhX10);selVal(f.steerMaxKmh,s.steerMaxKmh);selVal(f.softStartX10ms,s.softStartX10ms);selVal(f.currentKickX10ms,s.currentKickX10ms);selVal(f.steerLoop100,s.steerLoop100);selVal(f.role,s.role===undefined?0:s.role);lastSet=s;
  selVal(f.ledMode,s.ledMode===undefined?0:s.ledMode);ledHelp();
+ f.rxAutoOn.checked=s.rxAutoOff!=1;
 }
 /* the board LEDs (zLeds.ino): what each one means with the choice shown */
 const LED_HELP=["Default. PWR/ETH: red no network cable, orange nothing from the program, green the program talking. GPS: red no fix, orange a fix but not RTK fixed, green RTK fixed, a short dark flick every second while corrections arrive. STEER: red a fault (WAS, Keya), orange ready, green steering. Orange shows as red and green in turn.",
@@ -1253,6 +1257,7 @@ $("fs").addEventListener("submit",async e=>{e.preventDefault();const f=$("fs");
   if(!f.wasCheckOn.checked&&(!lastSet||lastSet.wasCheckOff!=1)&&!await ask("Switch the WAS check off? Do it only on a bench with no WAS connected."))return;
   p.set("wasCheckOff",f.wasCheckOn.checked?"0":"1");}
  p.set("wdtOff",f.wdtOn.checked?"0":"1");
+ p.set("rxAutoOff",f.rxAutoOn.checked?"0":"1");
  if(sent(f.simMode)){
   if(f.simMode.checked&&(!lastSet||lastSet.simMode!=1)&&!await ask("Switch the simulator mode on? Only for tests with the program's simulator: the GPS is no longer sent to the program."))return;
   p.set("simMode",f.simMode.checked?"1":"0");}

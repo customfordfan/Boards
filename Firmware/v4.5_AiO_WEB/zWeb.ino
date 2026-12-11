@@ -565,7 +565,7 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
 
     j.obj("xiao");
     j.bo("on", gps2XiaoOn());
-    j.i("port", cfg.xiaoOff == GPS2_OFF ? 1 : dualF9pOn() ? 2 : 0);   // AiO_WEB: GPS2 port 0 automatic (the XIAO's once it says hello), 1 off, 2 the second F9P's
+    j.i("port", cfg.xiaoOff == GPS2_OFF ? 1 : gps2ImplOn() ? 3 : dualF9pOn() ? 2 : 0);   // AiO_WEB: GPS2 port 0 automatic (the XIAO's once it says hello), 1 off, 2 the second F9P's
     j.bo("det", xiaoDetected);
     j.i("helloAgo", xiao.hellos ? (long)((now - xiaoLastHelloMs) / 1000) : -1);
     j.u("hellos", xiao.hellos);
@@ -590,6 +590,7 @@ FLASHMEM void statusJson(Json& j, uint32_t now, bool full)
     j.close();
 
     implementJson(j, now);                                    // tractor or implement, where the positions go (zImplement.ino)
+    implRxJson(j, now);                                       // the implement's receiver in the GPS2 slot (zImplementRx.ino)
     if (full) machineJson(j, now);                            // the machine module (Machine tab, zMachine.ino)
 
     j.raw("}");
@@ -644,6 +645,7 @@ FLASHMEM static void settingsJson(Json& j)
     j.i("steerLoop100", cfg.steerLoop100);
     j.i("role", roleSaved);                   // 0 tractor, 1 implement: saved in its own place, taken at the next start (zSettings.h)
     j.i("ledMode", ledMode);                  // the board LEDs' meanings: 0 AiO 26, 1 old; its own place too, used at once (zLeds.ino)
+    j.i("rxAutoOff", rxAutoOff ? 1 : 0);      // 1: the receivers are never set up automatically (zRxCheck.ino); its own place too
     j.close();
     j.i("roleNow", roleNow);                  // ...and the one running now
     j.bo("saved", cfgFromEeprom);
@@ -682,7 +684,15 @@ static void apiSettingsPost(Client& c, const char* body)
         if (!parseIntStrict(v, n) || n < LED_MODE_V26 || n > LED_MODE_OLD) { webSendError(c, 400, "invalid value for ledMode"); return; }
         leds = (int)n;
     }
-    if (defaults) { settingsDefaults(s); leds = LED_MODE_V26; }
+    // the automatic receiver set-up (zSettings.h): its own place too, reset by "defaults" (on)
+    int rxAuto = rxAutoOff ? 1 : 0;
+    if (!defaults && formValue(body, "rxAutoOff", v, sizeof(v)))
+    {
+        long n;
+        if (!parseIntStrict(v, n) || n < 0 || n > 1) { webSendError(c, 400, "invalid value for rxAutoOff"); return; }
+        rxAuto = (int)n;
+    }
+    if (defaults) { settingsDefaults(s); leds = LED_MODE_V26; rxAuto = 0; }
     else
     {
         struct Field { const char* name; long lo, hi; void* dst; bool isSigned; } fields[] = {
@@ -692,7 +702,7 @@ static void apiSettingsPost(Client& c, const char* body)
             {"epochWaitMs",        20, 100, &s.epochWaitMs,       false},
             {"tm171SwapRollPitch", 0, 1,   &s.tm171SwapRollPitch, false},
             {"tm171YawSign",       -1, 1,  &s.tm171YawSign,       true},
-            {"xiaoOff",            0, 1,   &s.xiaoOff,            false},   // GPS2 port: automatic / off
+            {"xiaoOff",            0, 3,   &s.xiaoOff,            false},   // GPS2 port: automatic / off / (2 not taken) / implement receiver
             {"wasCheckOff",        0, 1,   &s.wasCheckOff,        false},
             {"wdtOff",             0, 1,   &s.wdtOff,             false},
             {"umSingle",           0, 1,   &s.umSingle,           false},   // UM982 antennas (GPS tab, receiver check)
@@ -718,6 +728,7 @@ static void apiSettingsPost(Client& c, const char* body)
             else            *(uint8_t*)f.dst = (uint8_t)n;
         }
     }
+    if (s.xiaoOff == GPS2_F9P) { webSendError(c, 400, "invalid value for xiaoOff"); return; }   // a second F9P is found by itself (automatic)
     const bool yawChanged  = s.tm171YawSign != cfg.tm171YawSign;
     const bool xiaoChanged = s.xiaoOff != cfg.xiaoOff;
     const bool wasChanged  = s.wasCheckOff != cfg.wasCheckOff;
@@ -745,6 +756,12 @@ static void apiSettingsPost(Client& c, const char* body)
         ledModeSave((uint8_t)leds);
         StatusLog.line(ledMode == LED_MODE_OLD ? "[web] Board LEDs: the old meanings (AiO v4 firmware): no orange, GPS green = dual-antenna heading"
                                                : "[web] Board LEDs: the AiO 26 meanings: orange = in between, GPS green = RTK fixed");
+    }
+    if ((rxAuto != 0) != rxAutoOff)
+    {
+        rxAutoSave(rxAuto != 0);
+        StatusLog.line(rxAutoOff ? "[web] Automatic receiver set-up OFF: the receivers' baud rate and settings are left as they are (the GPS tab's buttons still work)"
+                                 : "[web] Automatic receiver set-up on: a receiver found at another baud rate or missing the AgOpenGPS settings is set up once per start");
     }
     if (loopChanged) steerLoopApply();   // Autosteer.ino: the loop time, the ADS1115 rate, the kickout filters
     if (xiaoChanged) { gps2Begin(); xiaoSettingsChanged(); }   // AiO_WEB: Serial2 at the new speed (zDualF9P.ino)
