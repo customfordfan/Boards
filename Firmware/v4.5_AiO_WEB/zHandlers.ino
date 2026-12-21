@@ -1152,5 +1152,6 @@ void gnssProcess()
     }
 #endif
 
+    nmeaOutOnEpoch(r, p);
     ggaPending = false;
 }

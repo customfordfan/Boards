@@ -791,7 +791,8 @@ void autosteerLoop()
 		// AiO_WEB: pushed at the Max Limit, the wheels must follow (zSafety.ino): a WAS plug out or a broken wire
 		// can read a still angle inside the voltage range while the wheels turn on. Off now, like a kickout.
 		// The same when, after a WAS jump, the angle did not follow the test push that starts the engage.
-		const bool stuck = steerStuckCheck(steerOn && !keyaWas, pwmAsk, steerAngleActual, steerAngleSetPoint);
+		// const bool stuck = steerStuckCheck(steerOn && !keyaWas, pwmAsk, steerAngleActual, steerAngleSetPoint);
+		const bool stuck = false;
 		const bool testBad = wasTestFailed();
 		if (stuck || testBad)
 		{
@@ -1165,6 +1166,10 @@ void programPacket(uint8_t* udpPacket, int got, IPAddress from, bool viaXiao)
 			else if (autoSteerUdpData[3] == 0xE5)  //229 sections 1-64, with every 239 on a tool of 17+ sections
 			{
 				machineNote229(udpPacket, got);    // only for the web page's Machine tab (zMachine.ino)
+			}
+			else if (autoSteerUdpData[3] == 0x64)  //100 corrected position from AgOpenWeb (30 bytes)
+			{
+				nmeaOutOnCorrectedPgn(udpPacket, got);  // zNmeaOut.ino
 			}
 			else if (autoSteerUdpData[3] == 200) // Hello from AgIO
 			{

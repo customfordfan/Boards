@@ -143,6 +143,7 @@ void settingsLoad()
     roleLoad();                       // tractor or implement, its own place too (zSettings.h)
     ledModeLoad();                    // the LED meanings, their own place too (zSettings.h)
     rxAutoLoad();                     // the receivers set up automatically or not, their own place too (zSettings.h)
+    rs232Load();                      // RS232 NMEA output & terrain compensation settings
 }
 
 void settingsSave()
@@ -288,4 +289,67 @@ FLASHMEM void rxAutoSave(bool off)
     EEPROM.update(RXAUTO_EEPROM_ADDR + 3, (uint8_t)(v ^ 0xA5));
     EEPROM.update(RXAUTO_EEPROM_ADDR, (uint8_t)(RXAUTO_MAGIC & 0xFF));
     rxAutoOff = off;
+}
+
+Rs232Settings rs232Cfg;
+
+static uint8_t rs232Checksum(const Rs232Settings& s)
+{
+    const uint8_t* p = (const uint8_t*)&s;
+    uint8_t c = 0x5A;
+    for (size_t i = 0; i < sizeof(Rs232Settings) - 1; i++) c ^= p[i];
+    return c;
+}
+
+static bool rs232ValidHz(uint8_t hz)
+{
+    return hz == 0 || hz == 1 || hz == 5 || hz == 10 || hz == 20 || hz == 50;
+}
+
+static void rs232Defaults(Rs232Settings& s)
+{
+    memset(&s, 0, sizeof(s));
+    s.magic       = RS232_MAGIC;
+    s.version     = RS232_VERSION;
+    s.enable      = 0;
+    s.txPin       = 0;        // A12 (Ampseal 11) by default
+    s.baud        = 38400;
+    s.talkerGP    = 1;        // GP by default (compatible with GreenStar / legacy displays)
+    s.precision   = 7;
+    s.rollComp    = 1;
+    s.hzGGA       = 10;
+    s.hzVTG       = 10;
+    s.hzRMC       = 1;
+    s.hzZDA       = 1;
+    s.hzGSA       = 1;
+    s.antHeightCm = 300;
+    s.antPivotCm  = 0;
+    s.antOffsetCm = 0;
+    s.checksum    = rs232Checksum(s);
+}
+
+FLASHMEM void rs232Load()
+{
+    Rs232Settings s;
+    EEPROM.get(RS232_EEPROM_ADDR, s);
+    if (s.magic == RS232_MAGIC && s.version == RS232_VERSION && s.checksum == rs232Checksum(s))
+    {
+        if (s.txPin > 3) s.txPin = 0;
+        if (s.precision < 4 || s.precision > 8) s.precision = 7;
+        if (!rs232ValidHz(s.hzGGA)) s.hzGGA = 10;
+        if (!rs232ValidHz(s.hzVTG)) s.hzVTG = 10;
+        if (!rs232ValidHz(s.hzRMC)) s.hzRMC = 1;
+        if (!rs232ValidHz(s.hzZDA)) s.hzZDA = 1;
+        if (!rs232ValidHz(s.hzGSA)) s.hzGSA = 1;
+        rs232Cfg = s;
+    }
+    else rs232Defaults(rs232Cfg);
+}
+
+FLASHMEM void rs232Save()
+{
+    rs232Cfg.magic    = RS232_MAGIC;
+    rs232Cfg.version  = RS232_VERSION;
+    rs232Cfg.checksum = rs232Checksum(rs232Cfg);
+    EEPROM.put(RS232_EEPROM_ADDR, rs232Cfg);
 }

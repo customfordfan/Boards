@@ -450,6 +450,7 @@ void loop()
     // Per GGA epoch: $GNGGA, $GNVTG, $GNTHS (dual heading), $INHPR (TM171) to AgOpenWeb
     loopAt(8);
     gnssProcess();
+    nmeaOutLoop();
 
     // [status] messages on the serial monitor when Ethernet / AgOpenWeb / GPS / dual change (zStatus.ino)
     loopAt(9);

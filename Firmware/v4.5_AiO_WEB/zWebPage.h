@@ -153,7 +153,7 @@ p.chk{text-align:right;margin:4px 0 0}
 <body>
 <div id="top">
 <header><span class="dot" id="dot" title="No answer from the module"></span><h1>Teensy 4.1 Settings</h1><span class="sub" id="hdr">connecting…</span><button class="tbtn" id="theme" type="button" title="Light / dark">☀</button></header>
-<nav id="nav"><button data-t="status" class="on">Status</button><button data-t="log">Messages</button><button data-t="settings">Settings</button><button data-t="gps">GPS</button><button data-t="imu">IMU</button><button data-t="machine" id="navMach" class="hidden">Machine</button><button data-t="firmware">Firmware</button></nav>
+<nav id="nav"><button data-t="status" class="on">Status</button><button data-t="log">Messages</button><button data-t="settings">Settings</button><button data-t="rs232">NMEA Output to 3rd Party</button><button data-t="gps">GPS</button><button data-t="imu">IMU</button><button data-t="machine" id="navMach" class="hidden">Machine</button><button data-t="firmware">Firmware</button></nav>
 </div>
 <main>
 
@@ -252,7 +252,7 @@ p.chk{text-align:right;margin:4px 0 0}
 <section id="t-settings" class="hidden">
 <form id="fs">
 <div class="card"><h2>Module role</h2>
- <div class="opt"><span style="flex:1">This module is on<small>Tractor: the steer module and the tractor's GPS, as always. Implement: a GPS on an implement (a trailed seed drill) to measure where it really goes: its positions go to UDP 9990, where renatorgr/AgOpenWeb reads them (Network IO &gt; Implement GPS), never to the program's 9999 as the tractor's GPS; it answers no hello and never steers; IP .130, http://aio-implement.local/. Takes effect after a restart. Never choose Implement on the tractor's own module.</small></span><select name="role"><option value="0">Tractor</option><option value="1">Implement</option></select></div>
+ <div class="opt"><span style="flex:1">This module is on<small>Tractor: the steer module and the tractor's GPS, as always. Tractor and implement GPS: the tractor's receiver in GPS1 and a second receiver on the implement in GPS2 (UDP 9990, same configuration as the tractor). Implement: a standalone GPS on an implement (UDP 9990, never steers, IP .130, takes effect after restart).</small></span><select name="role"><option value="0">Tractor</option><option value="2">Tractor and implement GPS</option><option value="1">Implement</option></select></div>
  <div class="row hidden" id="roleRow"><span class="note warn" id="roleMsg"></span><button class="sec" type="button" id="roleRestart">Restart now</button></div>
 </div>
 <div class="card noImpl"><h2>Operating mode</h2>
@@ -270,7 +270,7 @@ p.chk{text-align:right;margin:4px 0 0}
  <div class="opt"><span style="flex:1">Yaw direction<small>Automatic: learned in turns, from the antenna heading or, without it, from the GPS course.</small></span><select name="tm171YawSign"><option value="0">automatic</option><option value="1">+1</option><option value="-1">−1</option></select></div>
 </div>
 <div class="card"><h2>GPS2 port (Serial2)</h2>
- <div class="opt"><span style="flex:1">On the GPS2 port: <b id="gps2Now">–</b><small>Automatic finds a XIAO or a second F9P by itself (a second F9P there gives the tractor its dual-antenna heading). Off ignores the port. The implement's receiver: the receiver in the GPS2 slot is on the implement (a single F9P, or a UM982 with its own two antennas) and its positions go to UDP 9990 for the implement steering, as a separate implement board's would; the tractor's receiver in the GPS1 slot and the IMU stay the tractor's. The XIAO's WiFi cannot be used then (one port for both).</small></span><select name="xiaoOff"><option value="0">automatic</option><option value="1">off</option><option value="3" class="noImpl">the implement's receiver</option></select></div>
+ <div class="opt"><span style="flex:1">On the GPS2 port: <b id="gps2Now">–</b><small>Automatic finds a XIAO or a second F9P by itself (a second F9P there gives the tractor its dual-antenna heading). Off ignores the port.</small></span><select name="xiaoOff"><option value="0">automatic</option><option value="1">off</option></select></div>
 </div>
 <div class="card"><h2>Receiver set-up</h2>
  <label class="opt"><input type="checkbox" name="rxAutoOn" value="1"><span>Set up the receivers automatically<small>On (default): once per start, with autosteer off, a receiver found at another baud rate is set to 460800 and one missing the AgOpenGPS settings gets them loaded. Off: the receivers are left exactly as they are (for a receiver set up by hand or by another program); the GPS tab's buttons still work when pressed.</small></span></label>
@@ -296,6 +296,36 @@ p.chk{text-align:right;margin:4px 0 0}
  <p class="note">Wiring, calibration values, what was changed and when: whatever the next person at this module should know. Kept in the Teensy (EEPROM) through firmware updates, and put in the diagnostic report.</p>
  <textarea id="noteTxt" maxlength="1000" rows="6" spellcheck="false" disabled placeholder="e.g. WAS: 3-wire sensor, Single input, zero 2550. Pressure sensor 0-100 bar on A10, reads 25 at rest. TM171 on Serial5, TX5 wire fitted 23 Oct."></textarea>
  <div class="row"><button class="act" type="button" id="noteSave" disabled>Save the notes</button><span id="noteMsg" class="note"></span></div>
+</div>
+</section>
+
+<section id="t-rs232" class="hidden">
+<div class="card"><h2>NMEA Output to 3rd Party (A12 / Ampseal 11)</h2>
+ <p class="note">Sends NMEA sentences over RS232 using AgOpenWeb's corrected position broadcast on UDP port 8888 (PGN 100). Tick <b>Send corrected position</b> in AgOpenWeb's Network IO card. Speed, fix quality, and time come from the receiver's own sentences.</p>
+ <form id="frs232">
+  <label class="opt"><input type="checkbox" name="enable" value="1"><span>Enable RS232 NMEA output</span></label>
+  <label class="opt"><input type="checkbox" name="rollComp" value="1" checked><span>Use roll-corrected position from AgOpenWeb (PGN 100)<small>On (default): stops sending if PGN 100 is not received for 1 s. Unchecked: still sends positions, using the raw receiver GPS (not roll-corrected).</small></span></label>
+  <div class="opt"><span style="flex:1">TX output pin<small>Use <b>Pin 14 / TX3 (Serial3)</b> if using the XBee-to-RS232 adapter (with a jumper from Teensy Pin 14 to XBee Pin 3).</small></span><select name="txPin"><option value="0">A12 (Ampseal Pin 11)</option><option value="1">A13 (Ampseal Pin 12)</option><option value="2">A14 (Ampseal Pin 13)</option><option value="3">Pin 14 / TX3 (Serial3 / XBee)</option></select></div>
+  <div class="opt"><span style="flex:1">Baud rate</span><select name="baud"><option value="4800">4800</option><option value="9600">9600</option><option value="19200">19200</option><option value="38400">38400</option><option value="57600">57600</option><option value="115200">115200</option></select></div>
+  <div class="opt"><span style="flex:1">Talker ID</span><select name="talkerGP"><option value="1">$GP (GPS)</option><option value="0">$GN (Multi-GNSS)</option></select></div>
+  <div class="opt"><span style="flex:1">Lat/Lon decimal precision</span><select name="precision"><option value="4">4 decimals</option><option value="5">5 decimals</option><option value="6">6 decimals</option><option value="7">7 decimals</option><option value="8">8 decimals</option></select></div>
+  <div class="opt"><span style="flex:1">GGA rate</span><select name="hzGGA"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option><option value="20">20 Hz</option><option value="50">50 Hz</option></select></div>
+  <div class="opt"><span style="flex:1">VTG rate</span><select name="hzVTG"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option><option value="20">20 Hz</option><option value="50">50 Hz</option></select></div>
+  <div class="opt"><span style="flex:1">RMC rate</span><select name="hzRMC"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option><option value="20">20 Hz</option><option value="50">50 Hz</option></select></div>
+  <div class="opt"><span style="flex:1">ZDA rate</span><select name="hzZDA"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option><option value="20">20 Hz</option><option value="50">50 Hz</option></select></div>
+  <div class="opt"><span style="flex:1">GSA rate (Blank sentence)</span><select name="hzGSA"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option><option value="20">20 Hz</option><option value="50">50 Hz</option></select></div>
+  <div class="row"><button class="act" type="submit">Save RS232 settings</button><span id="rs232Msg" class="note"></span></div>
+ </form>
+</div>
+<div class="card"><h2>AiO v2.5 Micro Wiring (MAX3232)</h2>
+ <p class="note">Use a <b>3.3V-compatible MAX3232</b> TTL-to-RS232 converter (do not use a 5V MAX232 or connect to 5V_WAS).</p>
+ <dl>
+  <dt>MAX3232 VCC</dt><dd>3.3V (on Teensy / board)</dd>
+  <dt>MAX3232 GND</dt><dd>Ampseal Pin 21 or 23 (GND)</dd>
+  <dt>MAX3232 TXD (T1IN)</dt><dd>Ampseal Pin 11 (A12 / Teensy Pin 26)</dd>
+  <dt>MAX3232 RXD (R1OUT)</dt><dd>Ampseal Pin 12 (A13 / Teensy Pin 27, optional)</dd>
+  <dt>DB9 TX / RX / GND</dt><dd>External display / 3rd-party device</dd>
+ </dl>
 </div>
 </section>
 
@@ -1211,6 +1241,7 @@ function show(t){
  tab=t;for(const b of document.querySelectorAll("nav button"))b.classList.toggle("on",b.dataset.t===t);
  for(const s of document.querySelectorAll("main>section"))s.classList.toggle("hidden",s.id!=="t-"+t);
  if(t==="settings"){loadSettings();if(!noteLoaded)loadNote();}
+ if(t==="rs232"){loadRs232();}
  if(t==="gps")pollGps();
  if(t==="log"){const b=$("log");b.scrollTop=b.scrollHeight;}
 }
@@ -1227,7 +1258,7 @@ function fillSettings(s){
  if(f.epochWaitMs.value!==String(s.epochWaitMs)){const o=document.createElement("option");o.textContent=s.epochWaitMs;f.epochWaitMs.appendChild(o);f.epochWaitMs.value=String(s.epochWaitMs);}
  f.tm171YawSign.value=String(s.tm171YawSign);f.xiaoOff.value=String(s.xiaoOff);
  f.wasCheckOn.checked=s.wasCheckOff!=1;f.wdtOn.checked=s.wdtOff!=1;f.simMode.checked=s.simMode==1;
- selVal(f.steerMinKmhX10,s.steerMinKmhX10);selVal(f.steerMaxKmh,s.steerMaxKmh);selVal(f.softStartX10ms,s.softStartX10ms);selVal(f.currentKickX10ms,s.currentKickX10ms);selVal(f.steerLoop100,s.steerLoop100);selVal(f.role,s.role===undefined?0:s.role);lastSet=s;
+ selVal(f.steerMinKmhX10,s.steerMinKmhX10);selVal(f.steerMaxKmh,s.steerMaxKmh);selVal(f.softStartX10ms,s.softStartX10ms);selVal(f.currentKickX10ms,s.currentKickX10ms);selVal(f.steerLoop100,s.steerLoop100);selVal(f.role,s.role==0&&s.xiaoOff==3?2:(s.role===undefined?0:s.role));lastSet=s;
  selVal(f.ledMode,s.ledMode===undefined?0:s.ledMode);ledHelp();
  f.rxAutoOn.checked=s.rxAutoOff!=1;
 }
@@ -1252,7 +1283,7 @@ $("fs").addEventListener("submit",async e=>{e.preventDefault();const f=$("fs");
  const p=new URLSearchParams(),om=f.querySelector("input[name=outputMode]:checked");if(sent(om))p.set("outputMode",om.value);
  p.set("hprAcceptFloat",f.hprAcceptFloat.checked?"1":"0");p.set("epochWaitMs",f.epochWaitMs.value);
  p.set("tm171SwapRollPitch",f.tm171SwapRollPitch.checked?"1":"0");p.set("tm171YawSign",f.tm171YawSign.value);
- p.set("xiaoOff",f.xiaoOff.value);
+ p.set("xiaoOff",f.role.value==="2"?"3":f.xiaoOff.value);
  if(sent(f.wasCheckOn)){
   if(!f.wasCheckOn.checked&&(!lastSet||lastSet.wasCheckOff!=1)&&!await ask("Switch the WAS check off? Do it only on a bench with no WAS connected."))return;
   p.set("wasCheckOff",f.wasCheckOn.checked?"0":"1");}
@@ -1262,10 +1293,12 @@ $("fs").addEventListener("submit",async e=>{e.preventDefault();const f=$("fs");
   if(f.simMode.checked&&(!lastSet||lastSet.simMode!=1)&&!await ask("Switch the simulator mode on? Only for tests with the program's simulator: the GPS is no longer sent to the program."))return;
   p.set("simMode",f.simMode.checked?"1":"0");}
  // the role only when chosen here (against what the page last read): a page open since before another changed it keeps theirs
- if(lastSet&&lastSet.role!==undefined&&f.role.value!==String(lastSet.role)){
-  if(f.role.value==="1"&&!await ask("Make this module an implement's GPS? After the restart it never steers, and its positions go to UDP 9990 (Network IO > Implement GPS in renatorgr/AgOpenWeb), never to the program as the tractor's GPS. Never on the tractor's own module."))return;
-  if(f.role.value==="0"&&!await ask("Make this module a tractor's steer module again? After the restart its positions go to AgOpenWeb: never while it is on an implement on the tractor's network, or AgOpenWeb gets two GPS."))return;
-  p.set("role",f.role.value);}
+ const curRole=lastSet?(lastSet.role==0&&lastSet.xiaoOff==3?"2":String(lastSet.role)):"0";
+ if(lastSet&&lastSet.role!==undefined&&f.role.value!==curRole){
+  const newRole=f.role.value==="1"?"1":"0";
+  if(newRole==="1"&&!await ask("Make this module an implement's GPS? After the restart it never steers, and its positions go to UDP 9990 (Network IO > Implement GPS in renatorgr/AgOpenWeb), never to the program as the tractor's GPS. Never on the tractor's own module."))return;
+  if(lastSet.role==1&&newRole==="0"&&!await ask("Make this module a tractor's steer module again? After the restart its positions go to AgOpenWeb: never while it is on an implement on the tractor's network, or AgOpenWeb gets two GPS."))return;
+  p.set("role",newRole);}
  for(const n of ["steerMinKmhX10","steerMaxKmh","softStartX10ms","currentKickX10ms","steerLoop100"])if(sent(f[n]))p.set(n,f[n].value);
  // the LEDs only when chosen here (as the role): a page open since before another changed them keeps theirs
  if(lastSet&&f.ledMode.value!==String(lastSet.ledMode===undefined?0:lastSet.ledMode))p.set("ledMode",f.ledMode.value);
@@ -1273,6 +1306,21 @@ $("fs").addEventListener("submit",async e=>{e.preventDefault();const f=$("fs");
 $("roleRestart").addEventListener("click",async()=>{if(!await ask("Restart the Teensy now? GPS stops for a few seconds."))return;
  try{await getJ("/api/reboot",{method:"POST"});}catch(e){}$("roleMsg").textContent="Restarting…";});
 $("defaults").addEventListener("click",async()=>{if(await ask(document.body.classList.contains("impl")?"Restore the defaults of this page? The steering settings, not shown on an implement's GPS, go back to their defaults too.":"Restore the defaults of this page?"))postSettings("defaults=1");});
+
+// ---- RS232 NMEA Output
+function fillRs232(s){
+ const f=$("frs232");
+ f.enable.checked=s.enable==1;f.rollComp.checked=s.rollComp==1;
+ for(const n of ["txPin","baud","talkerGP","precision","hzGGA","hzVTG","hzRMC","hzZDA","hzGSA"])selVal(f[n],s[n]);
+}
+async function loadRs232(){try{const j=await getJ("/api/rs232");if(j.ok)fillRs232(j.rs232);}catch(e){}}
+$("frs232").addEventListener("submit",async e=>{e.preventDefault();const f=$("frs232"),m=$("rs232Msg"),p=new URLSearchParams();
+ p.set("enable",f.enable.checked?"1":"0");p.set("rollComp",f.rollComp.checked?"1":"0");
+ for(const n of ["txPin","baud","talkerGP","precision","hzGGA","hzVTG","hzRMC","hzZDA","hzGSA"])p.set(n,f[n].value);
+ try{const j=await getJ("/api/rs232",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:p.toString()});
+  if(j.ok){fillRs232(j.rs232);m.textContent="Saved.";m.className="note ok";}else{m.textContent="Error: "+ptErr(j.error);m.className="note bad";}
+ }catch(e){m.textContent="No connection to the module.";m.className="note bad";}
+});
 
 // ---- UM982
 for(const b of document.querySelectorAll("[data-c]"))b.addEventListener("click",()=>{$("umCmd").value=b.dataset.c;$("umCmd").focus();});

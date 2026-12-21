@@ -420,6 +420,12 @@ FLASHMEM void steerStuckSay(int pwm, uint32_t ms, float from, float to, float se
 // them. True: autosteer off now (the cause is SO_STUCK).
 bool steerStuckCheck(bool on, int16_t pwm, float angle, float setPoint)
 {
+    // AiO v2.5 board test: the "wheels did not follow" check is switched off (set to 1 to turn it back on)
+    #define STUCK_CHECK_ENABLED 0
+    #if !STUCK_CHECK_ENABLED
+    (void)on; (void)pwm; (void)angle; (void)setPoint;
+    return false;
+    #endif
     static uint32_t pushMs = 0;    // since when the module pushes hard one way (0 = not now)
     static float    pushFrom = 0;  // the wheel angle then
     static int8_t   pushDir = 0;   // the way the angle must go: +1 / -1

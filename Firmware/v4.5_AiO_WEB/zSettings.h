@@ -144,4 +144,34 @@ extern char cfgNote[NOTE_MAX + 1];    // the note, '\0' ended (zSettings.ino)
 void noteLoad();                      // from settingsLoad()
 bool noteSave(const char* text, size_t n);   // false: too long, or characters that cannot be kept (nothing written)
 
+// RS232 NMEA output & terrain compensation settings, in their own EEPROM block (272..300)
+#define RS232_EEPROM_ADDR 272
+#define RS232_MAGIC       0x5253      // "RS"
+#define RS232_VERSION     1
+
+struct Rs232Settings
+{
+    uint16_t magic;
+    uint8_t  version;
+    uint8_t  enable;          // 0 = off, 1 = on
+    uint8_t  txPin;           // 0 = A12 (Ampseal 11), 1 = A13 (Ampseal 12), 2 = A14 (Ampseal 13), 3 = TX3 (Pin 14 / XBee)
+    uint32_t baud;            // 4800, 9600, 19200, 38400, 57600, 115200
+    uint8_t  talkerGP;        // 0 = GN, 1 = GP
+    uint8_t  precision;       // 4, 5, 6, 7, or 8 decimal places on lat/lon minutes
+    uint8_t  rollComp;        // 1 = apply roll/pitch/pivot compensation, 0 = raw
+    uint8_t  hzGGA;           // 0 = off, 1, 5, 10, 20, 50
+    uint8_t  hzVTG;           // 0 = off, 1, 5, 10, 20, 50
+    uint8_t  hzRMC;           // 0 = off, 1, 5, 10, 20, 50
+    uint8_t  hzZDA;           // 0 = off, 1, 5, 10, 20, 50
+    uint8_t  hzGSA;           // 0 = off, 1, 5, 10, 20, 50
+    int16_t  antHeightCm;     // antenna height above ground in cm
+    int16_t  antPivotCm;      // distance in front of pivot in cm (+ = ahead)
+    int16_t  antOffsetCm;     // lateral offset from centerline in cm (+ = right)
+    uint8_t  checksum;
+};
+
+extern Rs232Settings rs232Cfg;
+void rs232Load();
+void rs232Save();
+
 #endif

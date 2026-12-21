@@ -12,6 +12,6 @@
 #define ZVERSION_H
 
 #define FW_VERSION       "4.5"
-#define FW_NAME          "v" FW_VERSION "_AiO_WEB"
+#define FW_NAME          "v" FW_VERSION "_AiO_WEB (V2.5 Micro)"
 
 #endif
