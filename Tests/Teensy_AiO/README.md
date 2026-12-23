@@ -258,6 +258,7 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 A check's id is `<scenario>/<key>@<kit>`.
 
 - `known-bugs.txt` takes `<scenario>/<key>` (every kit) or a full id, with the reason.
+  It lists the 21 failures of autosteer's wheel-follow check, switched off by choice (Dec 2026).
 - The report says when a listed bug passes again, so its line can come out.
 
 ## What it found
