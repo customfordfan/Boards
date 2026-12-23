@@ -882,6 +882,27 @@ function Module(key) {
   return ok(settingsJson());
  }
 
+ // ---- /api/rs232 (zWeb.ino apiRs232Get / apiRs232Post, zNmeaOut.ino nmeaOutJson): the NMEA output to a third-party device
+ const RS_FIELDS = [["enable", [0, 1]], ["txPin", [0, 1, 2, 3]], ["baud", [4800, 9600, 19200, 38400, 57600, 115200]], ["talkerGP", [0, 1]],
+  ["precision", [4, 5, 6, 7, 8]], ["rollComp", [0, 1]], ["hzGGA", [0, 1, 5, 10]], ["hzVTG", [0, 1, 5, 10]], ["hzRMC", [0, 1, 5, 10]],
+  ["hzZDA", [0, 1, 5, 10]], ["hzGSA", [0, 1, 5, 10]]];
+ const RS_DEFAULTS = {enable: 0, txPin: 0, baud: 38400, talkerGP: 1, precision: 7, rollComp: 1, hzGGA: 10, hzVTG: 10, hzRMC: 1, hzZDA: 1, hzGSA: 1};
+ function rs232Json() {
+  const s = Object.assign({}, RS_DEFAULTS, st.rs232);
+  return {ok: true, rs232: s, now: {st: s.enable ? "ok" : "off", date: new Date().toISOString().slice(0, 10), sent: 0, skipped: 0, slow: false, gga: ""}};
+ }
+ function rs232Post(b) {
+  const s = Object.assign({}, RS_DEFAULTS, st.rs232);
+  for (const [n, vals] of RS_FIELDS) {
+   if (b[n] === undefined) continue;
+   const v = /^\d+$/.test(b[n]) ? parseInt(b[n], 10) : NaN;
+   if (!vals.includes(v)) return err(400, "invalid value for " + n);
+   s[n] = v;
+  }
+  st.rs232 = s;
+  return ok(rs232Json());
+ }
+
  // ---- /api/note (zWeb.ino apiNoteGet / apiNotePost, zSettings.ino): the installation note, plain text in the POST body
  const noteJson = () => ({ok: true, note: st.note || "", max: 1200});
  function notePost(text) {
@@ -976,7 +997,7 @@ function Module(key) {
   st: st, T: T, line: line, progress: progress, save: () => save(key, st), offline: () => T() < setupDone(),
   status: status, log: log, settingsJson: settingsJson, settingsPost: settingsPost, gps: gps, gpsPost: gpsPost, umPost: umPost, umGet: umGet,
   imuPost: imuPost, diag: diag, ota: ota, revert: revert, restart: restart, setSubnet: setSubnet, xiaoInfo: xiaoInfo,
-  noteJson: noteJson, notePost: notePost,
+  noteJson: noteJson, notePost: notePost, rs232Json: rs232Json, rs232Post: rs232Post,
   tractor: t => tractor(t, parked), engaged: steering, machineCmd: () => sprayerAt().cmd & 0xFFFF, machineCmd64: () => hex16(sprayerAt().cmd), sprayerAt: sprayerAt,
  };
 }

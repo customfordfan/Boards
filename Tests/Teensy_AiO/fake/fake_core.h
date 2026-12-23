@@ -191,19 +191,16 @@ private:
     unsigned long us_;
 };
 
+// A timer interrupt: its function runs on the pretend clock, also while loop() waits (fake::advance)
 class IntervalTimer
 {
 public:
-    bool begin(void (*fn)(), unsigned long us) { fn_ = fn; us_ = us; on_ = true; return true; }
-    bool begin(void (*fn)(), int us) { return begin(fn, (unsigned long)us); }
-    bool begin(void (*fn)(), float us) { return begin(fn, (unsigned long)us); }
-    void end() { on_ = false; }
+    ~IntervalTimer() { end(); }
+    bool begin(void (*fn)(), float us);
+    bool begin(void (*fn)(), unsigned long us) { return begin(fn, (float)us); }
+    bool begin(void (*fn)(), int us) { return begin(fn, (float)us); }
+    void end();
     void priority(uint8_t) {}
-    bool running() const { return on_; }
-private:
-    void (*fn_)() = nullptr;
-    unsigned long us_ = 0;
-    bool on_ = false;
 };
 
 // ---------------------------------------------------------------- String (the Arduino one, on std::string)
@@ -562,6 +559,7 @@ extern std::function<void(uint64_t ms)> worldTick;   // the world around the boa
 extern std::function<void()> wdtWarn;   // the watchdog's warning interrupt (the harness calls wdtWarnC)
 void advance(uint64_t us);              // move the clock on (runs worldTick and the watchdog)
 void resetRegs(uint32_t srsr);          // the registers as after a reset with this reason
+void timersOff();                       // every IntervalTimer stopped (the firmware is unloaded)
 void bootReset();                       // the core and the libraries as a reset leaves them
 }
 

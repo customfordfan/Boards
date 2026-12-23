@@ -662,8 +662,12 @@ FLASHMEM static void apiSettingsGet(Client& c)
     webSendJson(c, 200, webBuf);
 }
 
-static void rs232Json(Json& j)
+// ---- the NMEA output to a third-party device (zNmeaOut.ino): its settings and what it does now
+FLASHMEM static void apiRs232Get(Client& c)
 {
+    Json j(webBuf, sizeof(webBuf));
+    j.raw("{");
+    j.bo("ok", true);
     j.obj("rs232");
     j.i("enable",      rs232Cfg.enable);
     j.i("txPin",       rs232Cfg.txPin);
@@ -676,91 +680,39 @@ static void rs232Json(Json& j)
     j.i("hzRMC",       rs232Cfg.hzRMC);
     j.i("hzZDA",       rs232Cfg.hzZDA);
     j.i("hzGSA",       rs232Cfg.hzGSA);
-    j.i("antHeightCm", rs232Cfg.antHeightCm);
-    j.i("antPivotCm",  rs232Cfg.antPivotCm);
-    j.i("antOffsetCm", rs232Cfg.antOffsetCm);
     j.close();
-}
-
-FLASHMEM static void apiRs232Get(Client& c)
-{
-    Json j(webBuf, sizeof(webBuf));
-    j.raw("{");
-    j.bo("ok", true);
-    rs232Json(j);
+    nmeaOutJson(j);
     j.raw("}");
     webSendJson(c, 200, webBuf);
 }
 
-static bool validRs232Hz(long hz)
-{
-    return hz == 0 || hz == 1 || hz == 5 || hz == 10 || hz == 20 || hz == 50;
-}
-
-static void apiRs232Post(Client& c, const char* body)
+FLASHMEM static void apiRs232Post(Client& c, const char* body)
 {
     Rs232Settings s = rs232Cfg;
-    char v[24];
-    long n;
-
-    if (formValue(body, "enable", v, sizeof(v)))
+    long baud = s.baud;
+    struct Field { const char* name; long lo, hi; uint8_t* dst; } fields[] = {
+        {"enable", 0, 1, &s.enable}, {"txPin", 0, 3, &s.txPin}, {"talkerGP", 0, 1, &s.talkerGP}, {"precision", 4, 8, &s.precision},
+        {"rollComp", 0, 1, &s.rollComp}, {"hzGGA", 0, 10, &s.hzGGA}, {"hzVTG", 0, 10, &s.hzVTG}, {"hzRMC", 0, 10, &s.hzRMC},
+        {"hzZDA", 0, 10, &s.hzZDA}, {"hzGSA", 0, 10, &s.hzGSA}};
+    char v[24], msg[48];
+    for (const Field& f : fields)
     {
-        if (!parseIntStrict(v, n) || n < 0 || n > 1) { webSendError(c, 400, "invalid enable"); return; }
-        s.enable = (uint8_t)n;
-    }
-    if (formValue(body, "txPin", v, sizeof(v)))
-    {
-        if (!parseIntStrict(v, n) || n < 0 || n > 3) { webSendError(c, 400, "invalid txPin"); return; }
-        s.txPin = (uint8_t)n;
-    }
-    if (formValue(body, "baud", v, sizeof(v)))
-    {
-        if (!parseIntStrict(v, n) || (n != 4800 && n != 9600 && n != 19200 && n != 38400 && n != 57600 && n != 115200))
-        { webSendError(c, 400, "invalid baud"); return; }
-        s.baud = (uint32_t)n;
-    }
-    if (formValue(body, "talkerGP", v, sizeof(v)))
-    {
-        if (!parseIntStrict(v, n) || n < 0 || n > 1) { webSendError(c, 400, "invalid talkerGP"); return; }
-        s.talkerGP = (uint8_t)n;
-    }
-    if (formValue(body, "precision", v, sizeof(v)))
-    {
-        if (!parseIntStrict(v, n) || n < 4 || n > 8) { webSendError(c, 400, "invalid precision"); return; }
-        s.precision = (uint8_t)n;
-    }
-    if (formValue(body, "rollComp", v, sizeof(v)))
-    {
-        if (!parseIntStrict(v, n) || n < 0 || n > 1) { webSendError(c, 400, "invalid rollComp"); return; }
-        s.rollComp = (uint8_t)n;
-    }
-    const struct { const char* k; uint8_t* dst; } hzFields[] = {
-        {"hzGGA", &s.hzGGA}, {"hzVTG", &s.hzVTG}, {"hzRMC", &s.hzRMC}, {"hzZDA", &s.hzZDA}, {"hzGSA", &s.hzGSA}
-    };
-    for (size_t i = 0; i < sizeof(hzFields) / sizeof(hzFields[0]); i++)
-    {
-        if (formValue(body, hzFields[i].k, v, sizeof(v)))
+        if (!formValue(body, f.name, v, sizeof(v))) continue;
+        long n;
+        if (!parseIntStrict(v, n) || n < f.lo || n > f.hi || (!strncmp(f.name, "hz", 2) && !rs232HzOk(n)))
         {
-            if (!parseIntStrict(v, n) || !validRs232Hz(n)) { webSendError(c, 400, "invalid hz"); return; }
-            *hzFields[i].dst = (uint8_t)n;
+            snprintf(msg, sizeof(msg), "invalid value for %s", f.name);
+            webSendError(c, 400, msg);
+            return;
         }
+        *f.dst = (uint8_t)n;
     }
-    if (formValue(body, "antHeightCm", v, sizeof(v)))
+    if (formValue(body, "baud", v, sizeof(v)) && (!parseIntStrict(v, baud) || !rs232BaudOk(baud)))
     {
-        if (!parseIntStrict(v, n) || n < -500 || n > 1000) { webSendError(c, 400, "invalid antHeightCm"); return; }
-        s.antHeightCm = (int16_t)n;
+        webSendError(c, 400, "invalid value for baud");
+        return;
     }
-    if (formValue(body, "antPivotCm", v, sizeof(v)))
-    {
-        if (!parseIntStrict(v, n) || n < -2000 || n > 2000) { webSendError(c, 400, "invalid antPivotCm"); return; }
-        s.antPivotCm = (int16_t)n;
-    }
-    if (formValue(body, "antOffsetCm", v, sizeof(v)))
-    {
-        if (!parseIntStrict(v, n) || n < -1000 || n > 1000) { webSendError(c, 400, "invalid antOffsetCm"); return; }
-        s.antOffsetCm = (int16_t)n;
-    }
-
+    s.baud = (uint32_t)baud;
     rs232Cfg = s;
     rs232Save();
     nmeaOutApplyPort();

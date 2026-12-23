@@ -45,6 +45,8 @@ S.hook((method, path, q, body) => {
  else if (get && path === "/api/um982") r = S.ok(M.umGet(after));
  else if (post && path === "/api/um982") r = M.umPost(b);
  else if (post && path === "/api/imu") r = M.imuPost(b);
+ else if (get && path === "/api/rs232") r = S.ok(M.rs232Json());
+ else if (post && path === "/api/rs232") r = M.rs232Post(b);
  else if (get && path === "/api/note") r = S.ok(M.noteJson());
  else if (post && path === "/api/note") r = M.notePost(typeof body === "string" ? body : "");
  else if (get && path === "/api/rxdump") r = {code: 404, text: "No settings read yet"};

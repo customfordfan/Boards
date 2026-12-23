@@ -39,6 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 23 Dec 2026 | [NMEA output to a third-party device](#nmea-output-to-a-third-party-device): never holds up the steering, leaves the XBee radio alone, real date, no repeated positions, settings kept after a restart. As GPS_Out. Not tried on a board yet. |
 | 11 Dec 2026 | customfordfan's copy. [The implement's receiver in the GPS2 slot](#the-implements-receiver-in-the-gps2-slot): an F9P or a UM982 on the implement, its positions to UDP 9990, the corrections passed to it too, no second board. **Set up the receivers automatically** can be switched off ([Settings](#settings)). The [WiFi bridge](#wifi-bridge) never steers: updates, the page, the GPS and corrections only. Not compiled here. |
 | 10 Dec 2026 | [Implement mode](#implement-mode): the page and its question say renatorgr/AgOpenWeb reads the positions (Network IO > Implement GPS), not "for a logger, never to AgOpenWeb"; its Messages say nothing goes to the program's 9999. |
 | 8 Dec 2026 | GitHub puts the compiled `.hex` here after a merge ([Compiling and first install](#compiling-and-first-install)). Board LEDs: AiO 26 or old AiO v4 meanings ([LEDs](#leds)). After a restart with an X20P, no UM982 card until the receiver is known ([The tabs](#the-tabs)); GNSS Setup row back. |
@@ -1076,6 +1077,41 @@ AgOpenWeb and AgIO both send a hello (PGN 200) once a second. They differ in the
 - The other program needs 3 hellos in a row to take over.
 - If a future AgIO computes that checksum, choose AgOpenGPS by hand.
 
+## NMEA output to a third-party device
+
+For a display, monitor or rate controller that wants GPS sentences on a serial (RS232) line, in place of the Windows
+program [GPS_Out](https://github.com/SK21/GPS_Out), whose sentences it copies. On the page: **NMEA Output to 3rd Party**.
+Off until switched on there.
+
+**The line.** One wire out of the Teensy, 3.3 V, through a MAX3232: A12, A13 or A14 (AmpSeal 11, 12, 13), or pin 14 for an
+RS232 adapter in the XBee socket. 4800 to 115200 baud, 8N1. The module only sends. The bits go out from a timer interrupt, so
+the steering loop never waits for them. On pin 14 the socket's radio input (pin 15) keeps its 115200 baud.
+
+**The position.** The program's roll-corrected one (PGN 100: tick **Send corrected position** in AgOpenWeb), one set of
+sentences for each packet and nothing without it; or, unticked, the receiver's own. A module in the
+[Implement role](#implement-mode) does not take PGN 100: untick it there.
+
+| Sentence | Content |
+|---|---|
+| `GGA` | position, time, fix quality, satellites, HDOP, altitude, correction age |
+| `VTG` | heading, speed in knots and km/h, mode (`D` with RTK) |
+| `RMC` | time, position, speed, heading, date, mode |
+| `ZDA` | time and date (UTC) |
+| `GSA` | only the HDOP is real: satellites `01,02,03` and `2` for the other DOPs, as GPS_Out sends |
+
+- **Rates**: off, 1, 5 or 10 a second. A sentence goes out only with a new position, and the receivers give 10 a second (20
+  and 50 Hz, offered before 23 Dec 2026, only repeated them).
+- **Heading**: the two antennas'; else the program's (PGN 100); else the GPS track, kept while stopped. Empty until there is one.
+- **Date**: asked from the receiver (UBX-NAV-TIMEUTC; a UM982: the header of `HWSTATUSA`), or taken from a ZDA or RMC it sends.
+  Until it is known RMC has no date and ZDA is not sent.
+- **No fix, or the receiver silent for 2 s**: GGA quality 0, RMC `V`, mode `N`. The receiver's own position is not repeated once
+  the receiver is silent.
+- **Baud rate too low** for the rates chosen: whole sentences are left out, never a piece of one, and the page says so. About
+  90 characters for a GGA, 40 for a VTG: both at 10 a second need 19200.
+
+The page's first line says what it is doing (sending, no PGN 100, no receiver, no fix) and shows the last GGA. The settings are
+kept in the EEPROM; those saved by the version of 21 Dec 2026 have to be entered once more (they were never read back).
+
 ## The implement's receiver in the GPS2 slot
 
 For steering the tractor so the implement stays on its line (renatorgr/AgOpenWeb's *Steer the tractor for the implement*)
@@ -1297,6 +1333,7 @@ No steady orange and no flicks. The GPS LED says where the heading comes from, n
 | `zOTA.ino`, `FlashTxx.*` | firmware update |
 | `zXiao.ino` / `.h` | XIAO link |
 | `zImplement.ino` | [implement mode](#implement-mode): the positions to UDP 9990 |
+| `zNmeaOut.ino` | [NMEA output to a third-party device](#nmea-output-to-a-third-party-device) |
 | `zImplementRx.ino` | [the implement's receiver in the GPS2 slot](#the-implements-receiver-in-the-gps2-slot) |
 | `Autosteer.ino`, `AutosteerPID.ino`, `zUdpNtrip.ino`, `zADS1115.*`, `zNMEAParser.h` | from the AgOpenGPS / Gunics firmware, changed (each file says how) |
 | `v4.5_AiO_WEB.ino.hex` | compiled firmware (Teensyduino 1.58) |

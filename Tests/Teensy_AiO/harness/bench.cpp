@@ -137,6 +137,7 @@ void Aio::load()
 void Aio::unload()
 {
     if (!so_) return;
+    fake::timersOff();
     dlclose(so_);
     so_ = nullptr;
     setup_ = loop_ = nullptr;
@@ -548,7 +549,7 @@ void World::tickReceiver(Receiver& r, uint64_t ms)
         const double ex = tractor.x - r.behindM * sin(hr), ny = tractor.y - r.behindM * cos(hr);
         const double lat = lat0 + ny / 111320.0, lon = lon0 + ex / (111320.0 * cos(lat0 * M_PI / 180.0));
         const float roll = std::isnan(r.rollDeg) ? tractor.rollDeg : r.rollDeg;
-        const uint64_t tod = 36000000ull + ms;                    // 10:00:00 + the bench's time
+        const uint64_t tod = r.todMs + ms;                        // 10:00:00 + the bench's time
         char t[16];
         snprintf(t, sizeof(t), "%02u%02u%02u.%02u", (unsigned)(tod / 3600000 % 24), (unsigned)(tod / 60000 % 60), (unsigned)(tod / 1000 % 60),
                  (unsigned)(tod / 10 % 100));
@@ -620,6 +621,69 @@ void World::receiverHears(Receiver& r, const uint8_t* p, size_t n)
         if (c >= 0x20 && c <= 0x7E && r.cmdIn.size() < 120) r.cmdIn += c;
         else r.cmdIn.clear();
     }
+}
+
+// The tractor's receiver answering what the module asks (Receiver::identifies): who it is, and its date. A UM982 in text
+// (VERSIONA, HWSTATUSA: the GPS week and time in the header, a CRC-32), an F9P in UBX (MON-VER, NAV-TIMEUTC).
+void World::receiverAnswers(Receiver& r, const uint8_t* p, size_t n, uint64_t ms)
+{
+    const uint64_t utc = r.day * 86400ull + (r.todMs + ms) / 1000;     // seconds since 1970
+    r.askIn.append((const char*)p, n);
+    if (r.kind == Gnss::UM982)
+    {
+        size_t e;
+        while ((e = r.askIn.find('\n')) != std::string::npos)
+        {
+            const std::string l = r.askIn.substr(0, r.askIn.find_first_of("\r\n"));
+            r.askIn.erase(0, e + 1);
+            const uint64_t gps = utc + 18 - 315964800ull;
+            char h[120];
+            snprintf(h, sizeof(h), "%s,71,GPS,%s,%u,%u,0,0,18,13;", l.c_str(), r.fix == '0' ? "UNKNOWN" : "FINE", (unsigned)(gps / 604800), (unsigned)(gps % 604800 * 1000));
+            std::string b = h;
+            if (l == "VERSIONA") b += "\"UM982\",\"R4.10Build11826\",\"HRPT00-S10C-P\"";
+            else if (l == "HWSTATUSA") b += "59493,0.914,1.025,1.805,1,-0.822,0.0,0x84,1,0x0377,0,0";
+            else continue;
+            uint32_t crc = 0;
+            for (char c : b) { crc ^= (uint8_t)c; for (int k = 0; k < 8; k++) crc = (crc & 1) ? (crc >> 1) ^ 0xEDB88320u : crc >> 1; }
+            char t[16];
+            snprintf(t, sizeof(t), "*%08x\r\n", crc);
+            for (char c : "#" + b + t) r.wire.push_back((uint8_t)c);
+        }
+        return;
+    }
+    auto answer = [&](uint8_t cls, uint8_t id, const std::vector<uint8_t>& d)
+    {
+        std::vector<uint8_t> f = { 0xB5, 0x62, cls, id, (uint8_t)d.size(), (uint8_t)(d.size() >> 8) };
+        f.insert(f.end(), d.begin(), d.end());
+        uint8_t a = 0, b = 0;
+        for (size_t k = 2; k < f.size(); k++) { a += f[k]; b += a; }
+        f.push_back(a); f.push_back(b);
+        r.wire.insert(r.wire.end(), f.begin(), f.end());
+    };
+    size_t at;
+    while ((at = r.askIn.find(std::string("\xB5\x62", 2))) != std::string::npos && r.askIn.size() >= at + 8)
+    {
+        const uint8_t cls = r.askIn[at + 2], id = r.askIn[at + 3];
+        r.askIn.erase(0, at + 8);
+        if (cls == 0x0A && id == 0x04)
+        {
+            std::vector<uint8_t> d(100, 0);
+            memcpy(&d[0], "EXT CORE 1.00", 13); memcpy(&d[40], "FWVER=HPG 1.32", 14); memcpy(&d[70], "MOD=ZED-F9P", 11);
+            answer(cls, id, d);
+        }
+        if (cls == 0x01 && id == 0x21)
+        {
+            const time_t t = (time_t)utc;
+            struct tm g;
+            gmtime_r(&t, &g);
+            const int y = g.tm_year + 1900;
+            std::vector<uint8_t> d(20, 0);
+            d[12] = (uint8_t)y; d[13] = (uint8_t)(y >> 8); d[14] = (uint8_t)(g.tm_mon + 1); d[15] = (uint8_t)g.tm_mday;
+            d[16] = (uint8_t)g.tm_hour; d[17] = (uint8_t)g.tm_min; d[18] = (uint8_t)g.tm_sec; d[19] = r.fix == '0' ? 0 : 7;
+            answer(cls, id, d);
+        }
+    }
+    if (r.askIn.size() > 4096) r.askIn.erase(0, 2048);
 }
 
 // ---------------------------------------------------------------- the IMU
@@ -905,6 +969,7 @@ void World::tickNetwork(uint64_t ms)
                 rx.fromModule.clear();
             }
             if (rx.fromModule.size() > 4096) rx.fromModule.erase(0, 2048);
+            if (rx.identifies) receiverAnswers(rx, s.tx.data(), n, ms);
         }
         if (i == 2 && xiao.fitted && s.baud == 460800) xiaoHears(s.tx.data(), n, ms);
         s.tx.erase(s.tx.begin(), s.tx.begin() + n);

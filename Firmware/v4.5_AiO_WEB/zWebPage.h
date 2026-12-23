@@ -300,20 +300,21 @@ p.chk{text-align:right;margin:4px 0 0}
 </section>
 
 <section id="t-rs232" class="hidden">
-<div class="card"><h2>NMEA Output to 3rd Party (A12 / Ampseal 11)</h2>
- <p class="note">Sends NMEA sentences over RS232 using AgOpenWeb's corrected position broadcast on UDP port 8888 (PGN 100). Tick <b>Send corrected position</b> in AgOpenWeb's Network IO card. Speed, fix quality, and time come from the receiver's own sentences.</p>
+<div class="card"><h2>NMEA Output to 3rd Party</h2>
+ <p class="note">Sends NMEA sentences over RS232 using AgOpenWeb's corrected position broadcast on UDP port 8888 (PGN 100). Tick <b>Send corrected position</b> in AgOpenWeb's Network IO card. Speed, fix quality, date and time come from the receiver.</p>
+ <p class="note" id="rs232Now"></p>
  <form id="frs232">
   <label class="opt"><input type="checkbox" name="enable" value="1"><span>Enable RS232 NMEA output</span></label>
-  <label class="opt"><input type="checkbox" name="rollComp" value="1" checked><span>Use roll-corrected position from AgOpenWeb (PGN 100)<small>On (default): stops sending if PGN 100 is not received for 1 s. Unchecked: still sends positions, using the raw receiver GPS (not roll-corrected).</small></span></label>
-  <div class="opt"><span style="flex:1">TX output pin<small>Use <b>Pin 14 / TX3 (Serial3)</b> if using the XBee-to-RS232 adapter (with a jumper from Teensy Pin 14 to XBee Pin 3).</small></span><select name="txPin"><option value="0">A12 (Ampseal Pin 11)</option><option value="1">A13 (Ampseal Pin 12)</option><option value="2">A14 (Ampseal Pin 13)</option><option value="3">Pin 14 / TX3 (Serial3 / XBee)</option></select></div>
+  <label class="opt"><input type="checkbox" name="rollComp" value="1" checked><span>Use roll-corrected position from AgOpenWeb (PGN 100)<small>On (default): one set of sentences for each PGN 100, nothing without it. Unchecked: the raw receiver GPS (not roll-corrected).</small></span></label>
+  <div class="opt"><span style="flex:1">TX output pin<small>Use <b>Pin 14</b> if using the XBee-to-RS232 adapter (with a jumper from Teensy Pin 14 to XBee Pin 3). The radio input of that socket (Pin 15) stays at 115200 baud, whatever the baud rate here.</small></span><select name="txPin"><option value="0">A12 (Ampseal Pin 11)</option><option value="1">A13 (Ampseal Pin 12)</option><option value="2">A14 (Ampseal Pin 13)</option><option value="3">Pin 14 (XBee socket)</option></select></div>
   <div class="opt"><span style="flex:1">Baud rate</span><select name="baud"><option value="4800">4800</option><option value="9600">9600</option><option value="19200">19200</option><option value="38400">38400</option><option value="57600">57600</option><option value="115200">115200</option></select></div>
   <div class="opt"><span style="flex:1">Talker ID</span><select name="talkerGP"><option value="1">$GP (GPS)</option><option value="0">$GN (Multi-GNSS)</option></select></div>
   <div class="opt"><span style="flex:1">Lat/Lon decimal precision</span><select name="precision"><option value="4">4 decimals</option><option value="5">5 decimals</option><option value="6">6 decimals</option><option value="7">7 decimals</option><option value="8">8 decimals</option></select></div>
-  <div class="opt"><span style="flex:1">GGA rate</span><select name="hzGGA"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option><option value="20">20 Hz</option><option value="50">50 Hz</option></select></div>
-  <div class="opt"><span style="flex:1">VTG rate</span><select name="hzVTG"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option><option value="20">20 Hz</option><option value="50">50 Hz</option></select></div>
-  <div class="opt"><span style="flex:1">RMC rate</span><select name="hzRMC"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option><option value="20">20 Hz</option><option value="50">50 Hz</option></select></div>
-  <div class="opt"><span style="flex:1">ZDA rate</span><select name="hzZDA"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option><option value="20">20 Hz</option><option value="50">50 Hz</option></select></div>
-  <div class="opt"><span style="flex:1">GSA rate (Blank sentence)</span><select name="hzGSA"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option><option value="20">20 Hz</option><option value="50">50 Hz</option></select></div>
+  <div class="opt"><span style="flex:1">GGA rate<small>A sentence goes out only with a new position. The receivers give 10 a second.</small></span><select name="hzGGA"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option></select></div>
+  <div class="opt"><span style="flex:1">VTG rate</span><select name="hzVTG"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option></select></div>
+  <div class="opt"><span style="flex:1">RMC rate</span><select name="hzRMC"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option></select></div>
+  <div class="opt"><span style="flex:1">ZDA rate</span><select name="hzZDA"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option></select></div>
+  <div class="opt"><span style="flex:1">GSA rate<small>As GPS_Out sends it: the HDOP is real, the satellite numbers (01, 02, 03) are not. Off if your device does not need it.</small></span><select name="hzGSA"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option></select></div>
   <div class="row"><button class="act" type="submit">Save RS232 settings</button><span id="rs232Msg" class="note"></span></div>
  </form>
 </div>
@@ -323,7 +324,7 @@ p.chk{text-align:right;margin:4px 0 0}
   <dt>MAX3232 VCC</dt><dd>3.3V (on Teensy / board)</dd>
   <dt>MAX3232 GND</dt><dd>Ampseal Pin 21 or 23 (GND)</dd>
   <dt>MAX3232 TXD (T1IN)</dt><dd>Ampseal Pin 11 (A12 / Teensy Pin 26)</dd>
-  <dt>MAX3232 RXD (R1OUT)</dt><dd>Ampseal Pin 12 (A13 / Teensy Pin 27, optional)</dd>
+  <dt>MAX3232 RXD (R1OUT)</dt><dd>Not used: leave it open (the module only sends)</dd>
   <dt>DB9 TX / RX / GND</dt><dd>External display / 3rd-party device</dd>
  </dl>
 </div>
@@ -1313,12 +1314,23 @@ function fillRs232(s){
  f.enable.checked=s.enable==1;f.rollComp.checked=s.rollComp==1;
  for(const n of ["txPin","baud","talkerGP","precision","hzGGA","hzVTG","hzRMC","hzZDA","hzGSA"])selVal(f[n],s[n]);
 }
-async function loadRs232(){try{const j=await getJ("/api/rs232");if(j.ok)fillRs232(j.rs232);}catch(e){}}
+const RS_ST={off:"Off.",ok:"Sending.",pgn100:"Not sending: no corrected position (PGN 100) from AgOpenWeb. Tick Send corrected position in its Network IO card.",
+ receiver:"No data from the GPS receiver.",nofix:"The GPS receiver has no fix: sent as not valid.",implement:"Not sending: a module in the Implement role does not take the program's corrected position. Untick it below.",timer:"Not sending: no free timer in the Teensy."};
+function nowRs232(n){
+ const e=$("rs232Now");if(!n)return;
+ let t=RS_ST[n.st]||n.st;
+ if(n.slow)t+=" The baud rate is too low for these rates: some sentences are left out.";
+ if(n.st==="ok"&&!n.date)t+=" Waiting for the date from the receiver: until then RMC has none and ZDA is not sent.";
+ if(n.gga)t+=" Last GGA: "+n.gga;
+ e.textContent=t;e.className="note"+(n.st==="ok"&&!n.slow?" ok":n.st==="off"?"":" warn");
+}
+async function loadRs232(){try{const j=await getJ("/api/rs232");if(j.ok){fillRs232(j.rs232);nowRs232(j.now);}}catch(e){}}
+async function pollRs232(){try{const j=await getJ("/api/rs232");if(j.ok)nowRs232(j.now);}catch(e){}}   // not the form: it may be being filled in
 $("frs232").addEventListener("submit",async e=>{e.preventDefault();const f=$("frs232"),m=$("rs232Msg"),p=new URLSearchParams();
  p.set("enable",f.enable.checked?"1":"0");p.set("rollComp",f.rollComp.checked?"1":"0");
  for(const n of ["txPin","baud","talkerGP","precision","hzGGA","hzVTG","hzRMC","hzZDA","hzGSA"])p.set(n,f[n].value);
  try{const j=await getJ("/api/rs232",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:p.toString()});
-  if(j.ok){fillRs232(j.rs232);m.textContent="Saved.";m.className="note ok";}else{m.textContent="Error: "+ptErr(j.error);m.className="note bad";}
+  if(j.ok){fillRs232(j.rs232);nowRs232(j.now);m.textContent="Saved.";m.className="note ok";}else{m.textContent="Error: "+ptErr(j.error);m.className="note bad";}
  }catch(e){m.textContent="No connection to the module.";m.className="note bad";}
 });
 
@@ -1522,6 +1534,7 @@ async function tick(){
  if(lastS&&!busy&&(ghAt===0||Date.now()-ghAt>6*3600e3))ghCheck();   // GitHub, not waited for
  if(!online)return;
  if(tab==="log"||tickN%5===0)await pollLog();
+ if(tab==="rs232")await pollRs232();
  if(tab==="gps"){await pollGps();if(Date.now()<umUntil)await pollUm();}
 }
 // after a reload for a restart: the same tab, and the update's result

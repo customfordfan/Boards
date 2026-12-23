@@ -143,7 +143,7 @@ void settingsLoad()
     roleLoad();                       // tractor or implement, its own place too (zSettings.h)
     ledModeLoad();                    // the LED meanings, their own place too (zSettings.h)
     rxAutoLoad();                     // the receivers set up automatically or not, their own place too (zSettings.h)
-    rs232Load();                      // RS232 NMEA output & terrain compensation settings
+    rs232Load();                      // the NMEA output to a third-party device, its own place too (zSettings.h)
 }
 
 void settingsSave()
@@ -291,30 +291,27 @@ FLASHMEM void rxAutoSave(bool off)
     rxAutoOff = off;
 }
 
+// ---------------------------------------------------------------- NMEA output to a third-party device (zNmeaOut.ino)
 Rs232Settings rs232Cfg;
 
 static uint8_t rs232Checksum(const Rs232Settings& s)
 {
     const uint8_t* p = (const uint8_t*)&s;
     uint8_t c = 0x5A;
-    for (size_t i = 0; i < sizeof(Rs232Settings) - 1; i++) c ^= p[i];
+    for (size_t i = 0; i < offsetof(Rs232Settings, checksum); i++) c ^= p[i];    // not the checksum byte itself
     return c;
 }
 
-static bool rs232ValidHz(uint8_t hz)
-{
-    return hz == 0 || hz == 1 || hz == 5 || hz == 10 || hz == 20 || hz == 50;
-}
+// The receivers give 10 positions a second: a higher rate could only repeat them
+bool rs232HzOk(long hz) { return hz == 0 || hz == 1 || hz == 5 || hz == 10; }
+bool rs232BaudOk(long b) { return b == 4800 || b == 9600 || b == 19200 || b == 38400 || b == 57600 || b == 115200; }
 
 static void rs232Defaults(Rs232Settings& s)
 {
     memset(&s, 0, sizeof(s));
-    s.magic       = RS232_MAGIC;
-    s.version     = RS232_VERSION;
-    s.enable      = 0;
-    s.txPin       = 0;        // A12 (Ampseal 11) by default
+    s.txPin       = 0;        // A12 (Ampseal 11)
     s.baud        = 38400;
-    s.talkerGP    = 1;        // GP by default (compatible with GreenStar / legacy displays)
+    s.talkerGP    = 1;        // GP: what older displays know
     s.precision   = 7;
     s.rollComp    = 1;
     s.hzGGA       = 10;
@@ -322,28 +319,17 @@ static void rs232Defaults(Rs232Settings& s)
     s.hzRMC       = 1;
     s.hzZDA       = 1;
     s.hzGSA       = 1;
-    s.antHeightCm = 300;
-    s.antPivotCm  = 0;
-    s.antOffsetCm = 0;
-    s.checksum    = rs232Checksum(s);
 }
 
 FLASHMEM void rs232Load()
 {
     Rs232Settings s;
     EEPROM.get(RS232_EEPROM_ADDR, s);
-    if (s.magic == RS232_MAGIC && s.version == RS232_VERSION && s.checksum == rs232Checksum(s))
-    {
-        if (s.txPin > 3) s.txPin = 0;
-        if (s.precision < 4 || s.precision > 8) s.precision = 7;
-        if (!rs232ValidHz(s.hzGGA)) s.hzGGA = 10;
-        if (!rs232ValidHz(s.hzVTG)) s.hzVTG = 10;
-        if (!rs232ValidHz(s.hzRMC)) s.hzRMC = 1;
-        if (!rs232ValidHz(s.hzZDA)) s.hzZDA = 1;
-        if (!rs232ValidHz(s.hzGSA)) s.hzGSA = 1;
-        rs232Cfg = s;
-    }
-    else rs232Defaults(rs232Cfg);
+    const bool ok = s.magic == RS232_MAGIC && s.version == RS232_VERSION && s.checksum == rs232Checksum(s) && s.enable <= 1 &&
+                    s.txPin <= 3 && s.talkerGP <= 1 && s.rollComp <= 1 && s.precision >= 4 && s.precision <= 8 && rs232BaudOk(s.baud) &&
+                    rs232HzOk(s.hzGGA) && rs232HzOk(s.hzVTG) && rs232HzOk(s.hzRMC) && rs232HzOk(s.hzZDA) && rs232HzOk(s.hzGSA);
+    if (ok) rs232Cfg = s;
+    else    rs232Defaults(rs232Cfg);
 }
 
 FLASHMEM void rs232Save()

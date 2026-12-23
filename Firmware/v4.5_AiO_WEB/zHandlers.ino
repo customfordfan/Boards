@@ -422,7 +422,11 @@ void rawNmeaTee(char c)
         if (rawLen > 2 && (rawLine[0] == '$' || rawLine[0] == '#'))
         {
             rawLine[rawLen] = '\0';
-            if (nmeaLineOk(rawLine)) rxCkGood[RXCK_GPS]++;     // valid data at 460800 (zRxCheck.ino)
+            if (nmeaLineOk(rawLine))
+            {
+                rxCkGood[RXCK_GPS]++;                          // valid data at 460800 (zRxCheck.ino)
+                nmeaOutRxLine(rawLine);                        // the date, if it sends ZDA or RMC (zNmeaOut.ino)
+            }
             if (!strncmp(rawLine, "#VERSIONA", 9)) rxIdLine(rawLine);   // the Unicore receiver's answer (zReceiver.ino)
             else if (!strncmp(rawLine, "#HWSTATUSA", 10)) rxTempLine(rawLine);   // the UM982's temperature (zReceiver.ino)
             else if (!umIsReply(rawLine)) noteRxType(rawLine);           // answers to commands are not sentence types
@@ -1152,6 +1156,6 @@ void gnssProcess()
     }
 #endif
 
-    nmeaOutOnEpoch(r, p);
+    nmeaOutOnEpoch(track);                             // the NMEA output to a third-party device (zNmeaOut.ino)
     ggaPending = false;
 }

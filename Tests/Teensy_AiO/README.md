@@ -32,6 +32,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
+| 23 Dec 2026 | The NMEA output to a third-party device, read bit by bit from its pin: `careful-nmea-out` and five more ([The users](#the-users)). Timer interrupts (`IntervalTimer`) run on the pretend clock. |
 | 8 Dec 2026 | `careful-led-mode`: the board LEDs' AiO 26 and old meanings, read on their pins, kept through a restart, back with Restore defaults ([The users](#the-users)). |
 | 7 Dec 2026 | `update-and-back` also checks that the program's packets do not pile up at the module while the file comes in: on the real boards they stopped updates with AgOpenWeb open ([The users](#the-users)). |
 | 5 Dec 2026 | Sourcery on old PRs: `was-unplugged-spike`, `keya-no-was-powered-late`, `imu-still-parked`, `closed-while-driving`, `encoder-kickout`, `eeprom-counts-zero`, `teensy-mac-fuses`, `careful-first-seconds` ([The users](#the-users)). 80 scenarios, about 1450 checks. |
@@ -183,6 +184,11 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
   - A new module has the AiO 26 meanings: PWR/ETH green with AgOpenWeb talking, GPS green with RTK fixed, STEER red and green in turn (orange) while ready.
   - The old ones, chosen on the page, apply at once: STEER steady red when off and green when steering, GPS green with two antennas or red with the IMU's heading, blinking red with neither, PWR/ETH green with AgOpenWeb closed.
   - Kept in their own record at EEPROM 256 through a restart (a `[boot]` line says so); `ledMode=2` refused; Restore defaults puts the AiO 26 ones back.
+- `careful-nmea-out`: the NMEA output to a display on A12 while steering, with AgOpenWeb's corrected position (PGN 100). The display
+  decodes the pin's level changes at the baud rate: checksums, rates, no position twice, date, heading, and the loop never waits.
+  Silent without PGN 100, its settings kept through a restart.
+- `careful-nmea-out-raw`: the receiver's own position at 115200: no heading before moving, kept when stopped, fix lost, receiver unplugged.
+- `careful-nmea-out-pin14`: on the XBee socket at 9600 while a radio's corrections come in at 115200.
 - `careful-first-seconds`: the loop rate the Status tab shows over the module's first seconds is a real one (its first 5 s window starts with the first loop, not at power-on).
 
 **Never set up**
@@ -201,6 +207,7 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
 - `subnet-while-steering`, `subnet-invalid`, `page-settings-range`, `output-mode-for-agopengps`.
 - `wifi-bridge-subnet`: a subnet and a scan sent over the XIAO's WiFi; not done, said in Messages.
 - `implement-on-tractor-module`: Implement chosen on the tractor's own module: it never steers, AgOpenWeb gets no GPS; put back, it steers.
+- `nmea-out-too-slow`: 4800 baud with every sentence at 10 a second: whole sentences left out, the page says so; values out of range refused.
 - `page-through-xiao-firmware`: update and going back refused there, a restart.
 
 **Wrong wiring**
@@ -222,6 +229,8 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
   - `imu-still-parked`: the program closed at 8 km/h, the tractor parked, the IMU still: not "frozen"; frozen again once it drives.
   - `closed-while-driving`: the same, on the page: not "moving", no old speed or line, a TM171 calibration is taken.
   - `encoder-kickout`: a steering wheel encoder turned by hand, a pulse every 10 ms: one pulse counts every 25 ms whatever the steering loop does, and autosteer is off within 185 ms at a count of 5.
+- The NMEA output: `nmea-out-midnight` (the date turns on New Year's Eve, minutes that round up to 60, AgOpenGPS's short PGN 100), `nmea-out-no-date` (no date
+  known, no receiver, damaged PGN 100: nothing made up).
 - The network: `packet-loss`, `short-settings-packet`, `udp-garbage`, `ntrip-flood`.
 - The web page: `web-hammer`, `bad-requests`.
 - Updates: `update-while-steering`, `update-bad-files`, `update-and-back` (with the program sending all along: its packets must not pile up at the module while the file comes in).
