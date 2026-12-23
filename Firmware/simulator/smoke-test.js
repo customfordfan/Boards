@@ -215,7 +215,7 @@ async function teensy(browser, port, q, name) {
  await expect(pg, what, "#simBar", /SIMULATOR/);
  if (!(await pg.locator("#dot.on, #dot.warn").count())) fail.push(what + ": the page is not connected to the pretend module");   // orange: no program talking yet
  await shot(pg, name + "-status");
- for (const t of ["log", "settings", "gps", "imu", "machine", "firmware", "status"]) {
+ for (const t of ["log", "settings", "rs232", "gps", "imu", "machine", "firmware", "status"]) {
   const b = pg.locator('nav button[data-t="' + t + '"]');
   if (!(await b.isVisible())) continue;
   await b.click();

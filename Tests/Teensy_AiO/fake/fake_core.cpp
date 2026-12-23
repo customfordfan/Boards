@@ -23,11 +23,33 @@ static Regs theRegs;
 Regs* regs() { return &theRegs; }
 static bool inTick = false;
 
+struct Timer { const void* owner; void (*fn)(); double us, next; };
+static std::vector<Timer> timers;       // the IntervalTimers running (the chip has 4)
+static bool inIsr = false;
+void timersOff() { timers.clear(); }
+// runs the timers' interrupts due up to a time, each at its own time (the period kept as the chip does, no drift)
+static void timersTo(uint64_t to)
+{
+    if (inIsr) return;
+    inIsr = true;
+    for (;;)
+    {
+        Timer* t = nullptr;
+        for (auto& x : timers) if (x.next <= (double)to && (!t || x.next < t->next)) t = &x;
+        if (!t) break;
+        clockUs = std::max(clockUs, (uint64_t)t->next);
+        t->next += t->us;
+        t->fn();
+    }
+    inIsr = false;
+}
+
 void advance(uint64_t us)
 {
     const uint64_t to = clockUs + us;
     while (clockUs < to)
     {
+        if (!timers.empty()) timersTo(std::min(to, (clockUs / 1000 + 1) * 1000));
         // up to the next millisecond boundary, then the world's tick for it
         const uint64_t next = (clockUs / 1000 + 1) * 1000;
         if (next > to) { clockUs = to; break; }
@@ -101,6 +123,17 @@ using fake::cur;
 
 // ---------------------------------------------------------------- time
 static uint32_t nowMs() { return (uint32_t)((fake::clockUs - cur->bootUs) / 1000) + cur->millisOffset; }
+bool IntervalTimer::begin(void (*fn)(), float us)
+{
+    end();
+    if (us <= 0 || fake::timers.size() >= 4) return false;
+    fake::timers.push_back({ this, fn, us, (double)fake::clockUs + us });
+    return true;
+}
+void IntervalTimer::end()
+{
+    for (size_t i = 0; i < fake::timers.size(); i++) if (fake::timers[i].owner == this) { fake::timers.erase(fake::timers.begin() + i); return; }
+}
 uint32_t millis() { fake::advance(1); return nowMs(); }
 uint32_t micros() { fake::advance(1); return (uint32_t)(fake::clockUs - cur->bootUs) + cur->millisOffset * 1000u; }
 void delay(uint32_t ms) { fake::advance((uint64_t)ms * 1000 + 1); }

@@ -1,3 +1,9 @@
 # Known bugs: the harness reports them but does not fail the run. One per line:
 #   <scenario>/<check key>[@<kit>]  why, and what fixes it
 # Take a line out when the fix is merged (the harness says "passes now" when one is fixed).
+was-not-inverted/gives-up  autosteer's wheel-follow check (steerStuckCheck) is switched off by choice (customfordfan, Dec 2026); gone if it is replaced
+was-not-inverted/not-far  autosteer's wheel-follow check (steerStuckCheck) is switched off by choice (customfordfan, Dec 2026); gone if it is replaced
+motor-direction/gives-up  autosteer's wheel-follow check (steerStuckCheck) is switched off by choice (customfordfan, Dec 2026); gone if it is replaced
+motor-direction/not-far  autosteer's wheel-follow check (steerStuckCheck) is switched off by choice (customfordfan, Dec 2026); gone if it is replaced
+danfoss-not-set/gives-up  autosteer's wheel-follow check (steerStuckCheck) is switched off by choice (customfordfan, Dec 2026); gone if it is replaced
+was-not-connected/no-blind-steer  autosteer's wheel-follow check (steerStuckCheck) is switched off by choice (customfordfan, Dec 2026); gone if it is replaced

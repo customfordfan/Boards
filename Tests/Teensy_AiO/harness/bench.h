@@ -184,6 +184,12 @@ struct Receiver
     uint32_t epochs = 0;
     std::string fromModule;             // what the module sent it (commands, RTCM), the last bytes
     uint32_t bytesFromModule = 0;
+    // what the NMEA output needs of the tractor's receiver
+    bool     identifies = false;        // answers who it is and its date (VERSIONA, HWSTATUSA / UBX-MON-VER, NAV-TIMEUTC)
+    uint64_t todMs = 36000000;          // its time of day at the bench's time 0 (10:00:00)
+    uint64_t day = 20810;               // its date then, days since 1970 (23 Dec 2026)
+    std::vector<uint8_t> gps = { 2, 5, 7, 13, 15, 18, 20, 29, 30 }, glo = { 1, 8, 9, 24 };   // the satellites it uses; none: not told
+    std::string askIn;                  // what the module asked, not answered yet
     uint32_t baudChanges = 0;           // the module set it to 460800 (CONFIG COM1 460800 / UBX-CFG-VALSET)
     // the implement's receiver (rx2 on the GPS2 port): where it is and its own roll
     float    behindM = 0;               // its antenna this far behind the tractor's, on the tractor's heading
@@ -404,6 +410,7 @@ private:
     void tickGnss(uint64_t ms);
     void tickReceiver(Receiver& r, uint64_t ms);
     void receiverHears(Receiver& r, const uint8_t* p, size_t n);
+    void receiverAnswers(Receiver& r, const uint8_t* p, size_t n, uint64_t ms);
     void tickImu(uint64_t ms);
     void tickKeya(uint64_t ms);
     void tickNetwork(uint64_t ms);
