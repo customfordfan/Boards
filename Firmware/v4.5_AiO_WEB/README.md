@@ -39,7 +39,7 @@ One row per day, in short; the details are in the sections of this file (the lin
 
 | Date | What changed |
 |---|---|
-| 23 Dec 2026 | [NMEA output to a third-party device](#nmea-output-to-a-third-party-device): never holds up the steering, leaves the XBee radio alone, real date, no repeated positions, settings kept after a restart. As GPS_Out. Not tried on a board yet. |
+| 23 Dec 2026 | [NMEA output to a third-party device](#nmea-output-to-a-third-party-device): never holds up the steering, leaves the XBee radio alone, real date, no repeated positions, the real satellites in GSA, settings kept after a restart. Not tried on a board yet. |
 | 11 Dec 2026 | customfordfan's copy. [The implement's receiver in the GPS2 slot](#the-implements-receiver-in-the-gps2-slot): an F9P or a UM982 on the implement, its positions to UDP 9990, the corrections passed to it too, no second board. **Set up the receivers automatically** can be switched off ([Settings](#settings)). The [WiFi bridge](#wifi-bridge) never steers: updates, the page, the GPS and corrections only. Not compiled here. |
 | 10 Dec 2026 | [Implement mode](#implement-mode): the page and its question say renatorgr/AgOpenWeb reads the positions (Network IO > Implement GPS), not "for a logger, never to AgOpenWeb"; its Messages say nothing goes to the program's 9999. |
 | 8 Dec 2026 | GitHub puts the compiled `.hex` here after a merge ([Compiling and first install](#compiling-and-first-install)). Board LEDs: AiO 26 or old AiO v4 meanings ([LEDs](#leds)). After a restart with an X20P, no UM982 card until the receiver is known ([The tabs](#the-tabs)); GNSS Setup row back. |
@@ -1097,17 +1097,22 @@ sentences for each packet and nothing without it; or, unticked, the receiver's o
 | `VTG` | heading, speed in knots and km/h, mode (`D` with RTK) |
 | `RMC` | time, position, speed, heading, date, mode |
 | `ZDA` | time and date (UTC) |
-| `GSA` | only the HDOP is real: satellites `01,02,03` and `2` for the other DOPs, as GPS_Out sends |
+| `GSA` | the satellites the receiver uses, PDOP, HDOP, VDOP |
 
-- **Rates**: off, 1, 5 or 10 a second. A sentence goes out only with a new position, and the receivers give 10 a second (20
-  and 50 Hz, offered before 23 Dec 2026, only repeated them).
+- **Rates**: off, 1, 5, 10 or 20 a second. A sentence goes out only with a new position, never a repeated one: 20 needs a
+  receiver set to 20 Hz, one at 10 Hz still gives 10. Corrected positions come as often as the program sends PGN 100.
+- **A receiver at 20 Hz**: [Set up the receivers automatically](#receiver-set-up) puts it back to 10 Hz at the next start,
+  because the AgOpenGPS settings are 10 Hz. Switch it off first to keep 20.
 - **Heading**: the two antennas'; else the program's (PGN 100); else the GPS track, kept while stopped. Empty until there is one.
 - **Date**: asked from the receiver (UBX-NAV-TIMEUTC; a UM982: the header of `HWSTATUSA`), or taken from a ZDA or RMC it sends.
   Until it is known RMC has no date and ZDA is not sent.
+- **Satellites in GSA** (up to 12): the GPS ones the receiver uses; with the `GN` prefix the GLONASS ones (65-96) after them.
+  Galileo and BeiDou have no numbers in this version of NMEA. Asked every 10 s (UBX-NAV-SAT and UBX-NAV-DOP; a UM982: `GPGSA`).
+  Not known for 30 s: `01` to `12`, and `2` for PDOP and VDOP. The page says which are sent. No fix: none.
 - **No fix, or the receiver silent for 2 s**: GGA quality 0, RMC `V`, mode `N`. The receiver's own position is not repeated once
   the receiver is silent.
 - **Baud rate too low** for the rates chosen: whole sentences are left out, never a piece of one, and the page says so. About
-  90 characters for a GGA, 40 for a VTG: both at 10 a second need 19200.
+  90 characters for a GGA, 40 for a VTG: both at 10 a second need 19200, at 20 a second 38400.
 
 The page's first line says what it is doing (sending, no PGN 100, no receiver, no fix) and shows the last GGA. The settings are
 kept in the EEPROM; those saved by the version of 21 Dec 2026 have to be entered once more (they were never read back).

@@ -302,8 +302,8 @@ static uint8_t rs232Checksum(const Rs232Settings& s)
     return c;
 }
 
-// The receivers give 10 positions a second: a higher rate could only repeat them
-bool rs232HzOk(long hz) { return hz == 0 || hz == 1 || hz == 5 || hz == 10; }
+// A sentence goes out only with a new position: 20 needs a receiver set to 20 Hz, one at 10 Hz still gives 10
+bool rs232HzOk(long hz) { return hz == 0 || hz == 1 || hz == 5 || hz == 10 || hz == 20; }
 bool rs232BaudOk(long b) { return b == 4800 || b == 9600 || b == 19200 || b == 38400 || b == 57600 || b == 115200; }
 
 static void rs232Defaults(Rs232Settings& s)

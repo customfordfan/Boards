@@ -692,8 +692,8 @@ FLASHMEM static void apiRs232Post(Client& c, const char* body)
     long baud = s.baud;
     struct Field { const char* name; long lo, hi; uint8_t* dst; } fields[] = {
         {"enable", 0, 1, &s.enable}, {"txPin", 0, 3, &s.txPin}, {"talkerGP", 0, 1, &s.talkerGP}, {"precision", 4, 8, &s.precision},
-        {"rollComp", 0, 1, &s.rollComp}, {"hzGGA", 0, 10, &s.hzGGA}, {"hzVTG", 0, 10, &s.hzVTG}, {"hzRMC", 0, 10, &s.hzRMC},
-        {"hzZDA", 0, 10, &s.hzZDA}, {"hzGSA", 0, 10, &s.hzGSA}};
+        {"rollComp", 0, 1, &s.rollComp}, {"hzGGA", 0, 20, &s.hzGGA}, {"hzVTG", 0, 20, &s.hzVTG}, {"hzRMC", 0, 20, &s.hzRMC},
+        {"hzZDA", 0, 20, &s.hzZDA}, {"hzGSA", 0, 20, &s.hzGSA}};
     char v[24], msg[48];
     for (const Field& f : fields)
     {

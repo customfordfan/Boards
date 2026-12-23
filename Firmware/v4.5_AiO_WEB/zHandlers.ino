@@ -392,6 +392,8 @@ static void rxReplyNote(const char* l)
     if (answer && (int32_t)(rxIdQuietUntil - millis()) > 0 && (int32_t)(rxReplyUntilMs - millis()) <= 0 && strstr(l, "VERSIONA")) return;
     // nor is the one to its HWSTATUSA, the UM982's temperature poll
     if (answer && (int32_t)(rxTempQuietUntil - millis()) > 0 && (int32_t)(rxReplyUntilMs - millis()) <= 0 && strstr(l, "HWSTATUSA")) return;
+    // nor the one to its GPGSA, the satellites for the NMEA output (zNmeaOut.ino)
+    if (answer && nmeaOutSatsQuiet() && (int32_t)(rxReplyUntilMs - millis()) <= 0 && strstr(l, "GPGSA")) return;
     // nor are the answers to the page's UM982 settings (zReceiver.ino), unless a command was typed in the console
     if (answer && umQuiet() && (int32_t)(rxReplyUntilMs - millis()) <= 0) return;
     if (!answer && ((int32_t)(rxReplyUntilMs - millis()) <= 0 || isNormalOutput(l))) return;
@@ -425,11 +427,11 @@ void rawNmeaTee(char c)
             if (nmeaLineOk(rawLine))
             {
                 rxCkGood[RXCK_GPS]++;                          // valid data at 460800 (zRxCheck.ino)
-                nmeaOutRxLine(rawLine);                        // the date, if it sends ZDA or RMC (zNmeaOut.ino)
+                nmeaOutRxLine(rawLine);                        // the date (ZDA, RMC), the satellites (GSA), if it sends them (zNmeaOut.ino)
             }
             if (!strncmp(rawLine, "#VERSIONA", 9)) rxIdLine(rawLine);   // the Unicore receiver's answer (zReceiver.ino)
             else if (!strncmp(rawLine, "#HWSTATUSA", 10)) rxTempLine(rawLine);   // the UM982's temperature (zReceiver.ino)
-            else if (!umIsReply(rawLine)) noteRxType(rawLine);           // answers to commands are not sentence types
+            else if (!umIsReply(rawLine) && !(nmeaOutSatsQuiet() && !strncmp(rawLine + 3, "GSA,", 4))) noteRxType(rawLine);           // answers to commands are not sentence types
         }
         if (rawLen > 6 && rawLine[0] == '$')
         {

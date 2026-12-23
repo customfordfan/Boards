@@ -15,6 +15,8 @@
 // Date: the receiver has it, but not in GGA / VTG. A u-blox is asked UBX-NAV-TIMEUTC, a Unicore's date is in the header of
 // its HWSTATUSA answer (asked for the temperature anyway), and a ZDA or RMC the receiver sends by itself is taken too.
 // Until it is known RMC has an empty date and ZDA is not sent.
+// Satellites used and PDOP / VDOP, for GSA: asked every 10 s (u-blox: UBX-NAV-SAT and UBX-NAV-DOP; a Unicore: GPGSA), or
+// taken from the GSA the receiver sends by itself. Not known: 12 stand-in numbers, 01 to 12.
 //
 // Sending never makes loop() wait: a timer interrupt puts the bits on the pin, about 0.1 us of work each. It does not
 // use SoftwareSerial (its write() waits for every bit with the interrupts off) and, on pin 14, not Serial3 either: a
@@ -190,9 +192,113 @@ FLASHMEM void nmeaOutUnicoreTime(const char* line)
     noutDateSet(day + secs / 86400L, (int32_t)(secs % 86400L) * 100L);
 }
 
-// Every good line from the receiver (rawNmeaTee, zHandlers.ino): the date of a ZDA or an RMC, if it sends one
+// ---------------------------------------------------------------- the satellites used
+#define NOUT_SATS_ASK_MS   10000                  // they change slowly
+#define NOUT_SATS_OLD_MS   30000                  // not heard for longer: stand-ins again
+#define NOUT_SATS_GAP_MS   30                     // the GSA lines of one epoch come together, one per constellation
+#define NOUT_SATS_TRIES    3                      // unanswered this often: asked only every 10 minutes
+struct NoutSats
+{
+    uint32_t gps, glo;                            // bit 0 = GPS 1 / GLONASS slot 1 (65 in NMEA)
+    float    pdop, vdop;                          // 0 = not known
+};
+static NoutSats noutSats = {}, noutSatsIn = {};   // the last whole set; the one coming in (GSA lines)
+static uint32_t noutSatsMs = 0, noutSatsInMs = 0; // when (0 = never / nothing coming in)
+static uint32_t noutSatsAskMs = 0;
+static uint8_t  noutSatsAsks  = 0;                // questions without an answer
+static bool     noutDopNext   = false;            // u-blox: NAV-SAT asked, NAV-DOP is next
+
+// What to ask the receiver now (receiverLoop, zReceiver.ino): 0 nothing, 1 the satellites, 2 the DOPs (u-blox only)
+uint8_t nmeaOutAskSats(uint32_t now, bool ublox)
+{
+    if (!rs232Cfg.enable || !rs232Cfg.hzGSA) return 0;
+    if (ublox && noutDopNext) return 2;
+    if (noutSatsAskMs && now - noutSatsAskMs < (noutSatsAsks < NOUT_SATS_TRIES ? NOUT_SATS_ASK_MS : 600000UL)) return 0;
+    return 1;
+}
+void nmeaOutSatsAsked(uint32_t now, uint8_t what, bool ublox)
+{
+    noutDopNext = ublox && what == 1;
+    if (what != 1) return;
+    noutSatsAskMs = msStamp(now);
+    if (noutSatsAsks < 255) noutSatsAsks++;
+}
+// A Unicore's answer to the question above is not one of the sentences it is set to send (zHandlers.ino)
+bool nmeaOutSatsQuiet() { return noutSatsAskMs && millis() - noutSatsAskMs < 2000; }
+
+// UBX-NAV-SAT: count (5), then from 8 on 12 bytes a satellite: constellation (0 GPS, 6 GLONASS), number, ...,
+// flags (8; bit 3 = used)
+FLASHMEM void nmeaOutUbxSats(const uint8_t* p, uint16_t len)
+{
+    if (len < 8) return;
+    noutSats.gps = noutSats.glo = 0;
+    for (uint16_t i = 0, o = 8; i < p[5] && o + 12 <= len; i++, o += 12)
+    {
+        if (!(p[o + 8] & 0x08) || p[o + 1] < 1 || p[o + 1] > 32) continue;    // GLONASS 255: number not known yet
+        const uint32_t bit = 1UL << (p[o + 1] - 1);
+        if (p[o] == 0) noutSats.gps |= bit;
+        else if (p[o] == 6) noutSats.glo |= bit;
+    }
+    noutSatsMs   = msStamp(millis());
+    noutSatsAsks = 0;
+}
+
+// UBX-NAV-DOP: hundredths, PDOP (6) and VDOP (10)
+FLASHMEM void nmeaOutUbxDop(const uint8_t* p, uint16_t len)
+{
+    if (len < 18) return;
+    noutSats.pdop = (p[6]  | (p[7]  << 8)) / 100.0f;
+    noutSats.vdop = (p[10] | (p[11] << 8)) / 100.0f;
+}
+
+// The GSA lines that came in are a whole set once the next one is late
+static void noutSatsDone(uint32_t now)
+{
+    if (!noutSatsInMs || now - noutSatsInMs < NOUT_SATS_GAP_MS) return;
+    noutSats     = noutSatsIn;
+    noutSatsMs   = noutSatsInMs;
+    noutSatsInMs = 0;
+    noutSatsIn   = {};
+}
+
+// A GSA line from the receiver. Whose satellites: the constellation number at the end (NMEA 4.10: 1 GPS, 2 GLONASS),
+// else the talker; without either, the numbers say it (GPS 1-32, GLONASS 65-96)
+FLASHMEM static void noutGsaLine(const char* l)
+{
+    char f[19][8] = {};
+    uint8_t k = 0, n = 0;
+    for (const char* p = l; *p && *p != '*' && k < 19; p++)
+    {
+        if (*p == ',') { k++; n = 0; }
+        else if (n < sizeof(f[0]) - 1) f[k][n++] = *p;
+    }
+    if (k < 17) return;
+    const uint32_t now = millis();
+    noutSatsDone(now);
+    const char sys = f[18][0] ? f[18][0] : l[2] == 'P' ? '1' : l[2] == 'L' ? '2' : l[2] == 'N' ? '0' : '9';
+    for (uint8_t i = 3; i < 15; i++)
+    {
+        const int id = atoi(f[i]);
+        if (id >= 1 && id <= 32 && (sys == '0' || sys == '1')) noutSatsIn.gps |= 1UL << (id - 1);
+        if (id >= 65 && id <= 96 && sys <= '2')                noutSatsIn.glo |= 1UL << (id - 65);
+    }
+    noutSatsIn.pdop = atof(f[15]);
+    noutSatsIn.vdop = atof(f[17]);
+    noutSatsInMs    = msStamp(now);
+    noutSatsAsks    = 0;
+}
+
+// The receiver's satellites are known: the page says so, and GSA has them
+static bool noutSatsReal(uint32_t now)
+{
+    noutSatsDone(now);
+    return noutSatsMs && now - noutSatsMs < NOUT_SATS_OLD_MS && (noutSats.gps || (!rs232Cfg.talkerGP && noutSats.glo));
+}
+
+// Every good line from the receiver (rawNmeaTee, zHandlers.ino): the date of a ZDA or an RMC, the satellites of a GSA
 void nmeaOutRxLine(const char* l)
 {
+    if (l[0] == '$' && !strncmp(l + 3, "GSA,", 4)) { noutGsaLine(l); return; }
     const bool zda = !strncmp(l + 3, "ZDA,", 4);
     if (l[0] != '$' || (!zda && strncmp(l + 3, "RMC,", 4))) return;
     char f[10][12] = {};
@@ -344,12 +450,13 @@ static void noutSentence(uint8_t type, const char* body)
 }
 
 // Is this sentence due with the position that has just come? The positions do not come to the millisecond: one up to
-// 40 ms early counts, and the next is counted from when this one was due, so the rate stays right.
+// 25 ms early counts (half the time between two positions of a receiver at 20 Hz, so 10 Hz takes every other one),
+// and the next is counted from when this one was due, so the rate stays right.
 static bool noutDue(uint8_t type, uint8_t hz, uint32_t now)
 {
     if (!hz) return false;
     const uint32_t period = 1000u / hz, since = now - noutLastMs[type];
-    if (noutLastMs[type] && since + 40 < period) return false;
+    if (noutLastMs[type] && since + 25 < period) return false;
     noutLastMs[type] = noutLastMs[type] && since < 2 * period ? noutLastMs[type] + period : msStamp(now);
     if ((int32_t)(noutGot - noutEnd[type]) < 0)   // the one before is still waiting: the next will be fresher
     {
@@ -410,9 +517,19 @@ FLASHMEM static void noutSendAll(uint32_t now)
     }
     if (noutDue(NOUT_GSA, rs232Cfg.hzGSA, now))
     {
-        // The receiver's GSA is not asked for: only the HDOP is real. Satellites 1, 2, 3 and 2 for the other two DOPs
-        // are stand-ins, exactly GPS_Out's sentence, for a display that wants to see a GSA
-        snprintf(b, sizeof(b), "GSA,A,%c,%s,,,,,,,,,,2,%.2f,2", f.q ? '3' : '1', f.q ? "01,02,03" : ",,", f.hdop);
+        // Twelve places: the GPS satellites used and, as "GN", then the GLONASS ones (GP means GPS alone). Galileo and
+        // BeiDou have no numbers of their own in NMEA 2.3. Not known: 01 to 12 and 2 for the PDOP and VDOP, stand-ins
+        // for a display that wants to see satellites (GPS_Out sends 01, 02, 03). No fix: none
+        const bool real = noutSatsReal(now);
+        const uint32_t set[2] = {real ? noutSats.gps : 0xFFFUL, real && !rs232Cfg.talkerGP ? noutSats.glo : 0};
+        int n = snprintf(b, sizeof(b), "GSA,A,%c", f.q ? '3' : '1');
+        uint8_t used = 0;
+        for (uint8_t i = 0; f.q && i < 64 && used < 12; i++)
+            if (set[i / 32] & (1UL << (i % 32))) { n += snprintf(b + n, sizeof(b) - n, ",%02d", i < 32 ? i + 1 : i + 33); used++; }
+        for (; used < 12; used++) n += snprintf(b + n, sizeof(b) - n, ",");
+        const bool dops = f.q && real;
+        snprintf(b + n, sizeof(b) - n, ",%.2f,%.2f,%.2f", dops && noutSats.pdop > 0 ? noutSats.pdop : 2.0f, f.hdop,
+                 dops && noutSats.vdop > 0 ? noutSats.vdop : 2.0f);
         noutSentence(NOUT_GSA, b);
     }
 }
@@ -447,6 +564,7 @@ FLASHMEM void nmeaOutJson(Json& j)
     j.u("sent", noutSent);
     j.u("skipped", noutSkipped);
     j.bo("slow", noutSkipMs && now - noutSkipMs < 5000);
+    j.bo("sats", noutSatsReal(now));              // GSA has the receiver's own satellite numbers
     j.str("gga", noutSent && now - noutSentMs < 5000 ? noutGgaLast : "");
     j.close();
 }

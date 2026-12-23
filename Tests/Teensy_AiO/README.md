@@ -189,6 +189,7 @@ Each scenario runs in its own process: a crash, or a memory error the sanitizer 
   Silent without PGN 100, its settings kept through a restart.
 - `careful-nmea-out-raw`: the receiver's own position at 115200: no heading before moving, kept when stopped, fix lost, receiver unplugged.
 - `careful-nmea-out-pin14`: on the XBee socket at 9600 while a radio's corrections come in at 115200.
+- `careful-nmea-out-20hz`: a receiver set to 20 Hz: every position at 20, every other one at 10; one at 10 Hz is not repeated.
 - `careful-first-seconds`: the loop rate the Status tab shows over the module's first seconds is a real one (its first 5 s window starts with the first loop, not at power-on).
 
 **Never set up**

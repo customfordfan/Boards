@@ -310,11 +310,11 @@ p.chk{text-align:right;margin:4px 0 0}
   <div class="opt"><span style="flex:1">Baud rate</span><select name="baud"><option value="4800">4800</option><option value="9600">9600</option><option value="19200">19200</option><option value="38400">38400</option><option value="57600">57600</option><option value="115200">115200</option></select></div>
   <div class="opt"><span style="flex:1">Talker ID</span><select name="talkerGP"><option value="1">$GP (GPS)</option><option value="0">$GN (Multi-GNSS)</option></select></div>
   <div class="opt"><span style="flex:1">Lat/Lon decimal precision</span><select name="precision"><option value="4">4 decimals</option><option value="5">5 decimals</option><option value="6">6 decimals</option><option value="7">7 decimals</option><option value="8">8 decimals</option></select></div>
-  <div class="opt"><span style="flex:1">GGA rate<small>A sentence goes out only with a new position. The receivers give 10 a second.</small></span><select name="hzGGA"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option></select></div>
-  <div class="opt"><span style="flex:1">VTG rate</span><select name="hzVTG"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option></select></div>
-  <div class="opt"><span style="flex:1">RMC rate</span><select name="hzRMC"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option></select></div>
-  <div class="opt"><span style="flex:1">ZDA rate</span><select name="hzZDA"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option></select></div>
-  <div class="opt"><span style="flex:1">GSA rate<small>As GPS_Out sends it: the HDOP is real, the satellite numbers (01, 02, 03) are not. Off if your device does not need it.</small></span><select name="hzGSA"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option></select></div>
+  <div class="opt"><span style="flex:1">GGA rate<small>A sentence goes out only with a new position. 20 Hz needs a receiver set to 20 Hz.</small></span><select name="hzGGA"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option><option value="20">20 Hz</option></select></div>
+  <div class="opt"><span style="flex:1">VTG rate</span><select name="hzVTG"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option><option value="20">20 Hz</option></select></div>
+  <div class="opt"><span style="flex:1">RMC rate</span><select name="hzRMC"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option><option value="20">20 Hz</option></select></div>
+  <div class="opt"><span style="flex:1">ZDA rate</span><select name="hzZDA"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option><option value="20">20 Hz</option></select></div>
+  <div class="opt"><span style="flex:1">GSA rate<small>The satellites the receiver uses. While it does not say them: 01 to 12. Off if your device does not need it.</small></span><select name="hzGSA"><option value="0">Off</option><option value="1">1 Hz</option><option value="5">5 Hz</option><option value="10">10 Hz</option><option value="20">20 Hz</option></select></div>
   <div class="row"><button class="act" type="submit">Save RS232 settings</button><span id="rs232Msg" class="note"></span></div>
  </form>
 </div>
@@ -1321,6 +1321,7 @@ function nowRs232(n){
  let t=RS_ST[n.st]||n.st;
  if(n.slow)t+=" The baud rate is too low for these rates: some sentences are left out.";
  if(n.st==="ok"&&!n.date)t+=" Waiting for the date from the receiver: until then RMC has none and ZDA is not sent.";
+ if(n.gga&&+$("frs232").hzGSA.value)t+=n.sats?" GSA: the receiver's own satellites.":" GSA: satellites not known, 01 to 12 sent.";
  if(n.gga)t+=" Last GGA: "+n.gga;
  e.textContent=t;e.className="note"+(n.st==="ok"&&!n.slow?" ok":n.st==="off"?"":" warn");
 }

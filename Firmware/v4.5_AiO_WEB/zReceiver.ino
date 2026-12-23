@@ -432,6 +432,8 @@ static void ubxFrame(uint8_t cls, uint8_t id, const uint8_t* p, uint16_t len)
         return;
     }
     if (cls == 0x01 && id == 0x21) { nmeaOutUbxTime(p, len); return; }   // NAV-TIMEUTC: the date (zNmeaOut.ino)
+    if (cls == 0x01 && id == 0x35) { nmeaOutUbxSats(p, len); if (nmeaOutSatsQuiet()) return; }   // NAV-SAT, NAV-DOP: for its GSA
+    if (cls == 0x01 && id == 0x04) { nmeaOutUbxDop(p, len);  if (nmeaOutSatsQuiet()) return; }
     if (cls == 0x05) { if (len >= 2) ubxAck(id == 0x01, p[0], p[1]); return; }
     if (cls == 0x06) { if (id == 0x8B && len >= 4) ubxValget(p, len); return; }
     ubxNoteType(cls, id);
@@ -1257,6 +1259,12 @@ void receiverLoop()
             {
                 if (ubxSend(0x01, 0x21, nullptr, 0)) nmeaOutDateAsked(now);
             }
+            // and the satellites it uses and its DOPs (UBX-NAV-SAT, UBX-NAV-DOP), only while the NMEA output sends GSA
+            else if (talks && rxKind == RX_UBLOX && ubxOp == UBXOP_NONE && !rxTxLen && !rxCkBusy(RXCK_GPS) && nmeaOutAskSats(now, true))
+            {
+                const uint8_t what = nmeaOutAskSats(now, true);
+                if (ubxSend(0x01, what == 1 ? 0x35 : 0x04, nullptr, 0)) nmeaOutSatsAsked(now, what, true);
+            }
             // a UM982 is asked HWSTATUSA at the same pace (rxTempLine), but not while the page reads or writes its
             // settings, nor while a command typed in the console waits for its answer
             else if (talks && rxKind == RX_UM982 && !umQuiet() && (int32_t)(rxReplyUntilMs - now) <= 0 && !rxTxLen && !rxCkBusy(RXCK_GPS)
@@ -1269,6 +1277,13 @@ void receiverLoop()
                     rxTempQuietUntil = now + 2000;         // its "$command,HWSTATUSA,response: OK" stays out of the console
                     if (!rxTempMs) rxTempAsks++;
                 }
+            }
+            // and GPGSA, once each time (no rate: nothing is changed in the receiver), while the NMEA output sends GSA
+            else if (talks && rxKind == RX_UM982 && !umQuiet() && (int32_t)(rxReplyUntilMs - now) <= 0 && !rxTxLen && !rxCkBusy(RXCK_GPS)
+                     && nmeaOutAskSats(now, false))
+            {
+                static const uint8_t GPGSA[] = "GPGSA\r\n";
+                if (rxTxQueue(GPGSA, sizeof(GPGSA) - 1)) nmeaOutSatsAsked(now, 1, false);
             }
             break;
     }

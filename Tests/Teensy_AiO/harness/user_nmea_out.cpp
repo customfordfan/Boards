@@ -184,6 +184,8 @@ SCENARIO(User::Careful, "careful-nmea-out", "NMEA output to a display on A12 at 
     must("loop", loopMax < 5000, "The loop never waits for the serial line", fmt("longest pass %.2f ms", loopMax / 1000.0));
     must("gps-in", w.aio.dev.serial[7].rxDropped == drop0, "No byte of the receiver lost");
     must("steers", w.engaged() && fabsf(w.tractor.x) < 0.15f, "The tractor steers on its line meanwhile", fmt("%.2f m off", w.tractor.x));
+    must("gsa-real", gsa.back().line.compare(0, 45, "$GPGSA,A,3,02,05,07,13,15,18,20,29,30,,,,1.35") == 0 && gsa.back().f[17].compare(0, 4, "1.14") == 0 &&
+                     w.http("GET", "/api/rs232").json["now"]["sats"].b, "GSA: the GPS satellites the receiver uses, its PDOP and VDOP", gsa.back().line);
     engage(w, false);
     w.run(500);
 
@@ -241,6 +243,19 @@ SCENARIO(User::Careful, "careful-nmea-out-raw", "NMEA output with the receiver's
     must("heading-kept", !vtg.empty() && fabs(atof(vtg.back().f[1].c_str()) - 90) < 0.6 && vtg.back().f[1].size() == 5, "Stopped: the last heading stays", vtg.empty() ? "" : vtg.back().line);
     must("raw", !gga.empty() && gga.back().line.compare(0, 6, "$GNGGA") == 0 && fabs(degOf(gga.back().f[2], gga.back().f[3], 2) - (39.5 + w.tractor.y / 111320.0)) < 1e-7,
          "The receiver's own position, 8 decimals", gga.empty() ? "" : gga.back().line);
+    w.run(12000);
+    d.clear();
+    w.run(1000);
+    auto gsa = only(d.read(), "GSA");
+    must("gsa-gn", !gsa.empty() && gsa.back().line.compare(0, 52, "$GNGSA,A,3,02,05,07,13,15,18,20,29,30,65,72,73,1.35,") == 0,
+         "GSA as GN: GPS, then GLONASS, 12 at most", gsa.empty() ? "" : gsa.back().line);
+    w.rx.gps.clear();                               // no answer any more
+    w.run(45000);
+    d.clear();
+    w.run(1000);
+    gsa = only(d.read(), "GSA");
+    must("gsa-unknown", !gsa.empty() && gsa.back().line.compare(0, 54, "$GNGSA,A,3,01,02,03,04,05,06,07,08,09,10,11,12,2.00,0.") == 0 &&
+                        !w.http("GET", "/api/rs232").json["now"]["sats"].b, "Satellites not known: 01 to 12, and the page says so", gsa.empty() ? "" : gsa.back().line);
     w.rx.fix = '0';
     w.run(400);
     d.clear();
@@ -322,10 +337,40 @@ SCENARIO(User::WrongSettings, "nmea-out-too-slow", "NMEA output at 4800 baud wit
     must("loop", loopMax < 5000, "The loop does not wait", fmt("%.2f ms", loopMax / 1000.0));
     must("steers", w.engaged(), "The tractor steers on");
     tell("said", w.http("GET", "/api/rs232").json["now"]["slow"].b, "The page says the baud rate is too low");
-    for (const char* bad : { "hzGGA=20", "hzGGA=50", "hzVTG=3", "baud=12345", "txPin=4", "precision=9" })
+    for (const char* bad : { "hzGGA=15", "hzGGA=50", "hzVTG=3", "baud=12345", "txPin=4", "precision=9" })
         must(std::string("refuses-") + bad, set(w, bad).code == 400, std::string("Refuses ") + bad);
     engage(w, false);
     w.run(200);
+    reportRules(w);
+}
+
+SCENARIO(User::Careful, "careful-nmea-out-20hz", "NMEA output with a receiver set to 20 Hz: every position at 20, every other one at 10, no repeats", { Kit::PumaCytron })
+{
+    World w(kit);
+    w.rx.rateHz = 20;
+    w.startUp();
+    Display d(w, PIN_A12, 115200);
+    auto spacing = [&](const char* hz, size_t want, long stepCs)
+    {
+        set(w, std::string("enable=1&rollComp=0&baud=115200&hzVTG=0&hzRMC=0&hzZDA=0&hzGSA=0&hzGGA=") + hz);
+        w.run(1000);
+        d.clear();
+        w.run(5000);
+        const auto gga = only(d.read(), "GGA");
+        size_t uneven = 0;
+        for (size_t i = 1; i < gga.size(); i++)
+        {
+            const double a = atof(gga[i - 1].f[1].substr(4).c_str()), b = atof(gga[i].f[1].substr(4).c_str());
+            if (lround((b < a ? b + 60 - a : b - a) * 100) != stepCs) uneven++;
+        }
+        must(std::string("rate-") + hz, gga.size() + 2 >= want && gga.size() <= want + 2, std::string("GGA at ") + hz + " Hz", fmt("%zu in 5 s", gga.size()));
+        must(std::string("even-") + hz, uneven == 0, "Each one a new position, evenly spaced", fmt("%zu uneven", uneven));
+    };
+    spacing("20", 100, 5);
+    spacing("10", 50, 10);
+    spacing("5", 25, 20);
+    w.rx.rateHz = 10;
+    spacing("20", 50, 10);                          // a receiver at 10 Hz: 10, not repeated
     reportRules(w);
 }
 

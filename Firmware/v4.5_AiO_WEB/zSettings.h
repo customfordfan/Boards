@@ -161,7 +161,7 @@ struct Rs232Settings
     uint8_t  talkerGP;        // 0 = GN, 1 = GP
     uint8_t  precision;       // 4 to 8 decimal places on lat / lon minutes
     uint8_t  rollComp;        // 1 = the program's roll-corrected position (PGN 100), 0 = the receiver's
-    uint8_t  hzGGA;           // sentences a second: 0 = off, 1, 5, 10 (rs232HzOk)
+    uint8_t  hzGGA;           // sentences a second: 0 = off, 1, 5, 10, 20 (rs232HzOk)
     uint8_t  hzVTG;
     uint8_t  hzRMC;
     uint8_t  hzZDA;

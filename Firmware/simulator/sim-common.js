@@ -884,12 +884,12 @@ function Module(key) {
 
  // ---- /api/rs232 (zWeb.ino apiRs232Get / apiRs232Post, zNmeaOut.ino nmeaOutJson): the NMEA output to a third-party device
  const RS_FIELDS = [["enable", [0, 1]], ["txPin", [0, 1, 2, 3]], ["baud", [4800, 9600, 19200, 38400, 57600, 115200]], ["talkerGP", [0, 1]],
-  ["precision", [4, 5, 6, 7, 8]], ["rollComp", [0, 1]], ["hzGGA", [0, 1, 5, 10]], ["hzVTG", [0, 1, 5, 10]], ["hzRMC", [0, 1, 5, 10]],
-  ["hzZDA", [0, 1, 5, 10]], ["hzGSA", [0, 1, 5, 10]]];
+  ["precision", [4, 5, 6, 7, 8]], ["rollComp", [0, 1]], ["hzGGA", [0, 1, 5, 10, 20]], ["hzVTG", [0, 1, 5, 10, 20]], ["hzRMC", [0, 1, 5, 10, 20]],
+  ["hzZDA", [0, 1, 5, 10, 20]], ["hzGSA", [0, 1, 5, 10, 20]]];
  const RS_DEFAULTS = {enable: 0, txPin: 0, baud: 38400, talkerGP: 1, precision: 7, rollComp: 1, hzGGA: 10, hzVTG: 10, hzRMC: 1, hzZDA: 1, hzGSA: 1};
  function rs232Json() {
   const s = Object.assign({}, RS_DEFAULTS, st.rs232);
-  return {ok: true, rs232: s, now: {st: s.enable ? "ok" : "off", date: new Date().toISOString().slice(0, 10), sent: 0, skipped: 0, slow: false, gga: ""}};
+  return {ok: true, rs232: s, now: {st: s.enable ? "ok" : "off", date: new Date().toISOString().slice(0, 10), sent: 0, skipped: 0, slow: false, sats: true, gga: ""}};
  }
  function rs232Post(b) {
   const s = Object.assign({}, RS_DEFAULTS, st.rs232);

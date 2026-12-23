@@ -636,6 +636,23 @@ void World::receiverAnswers(Receiver& r, const uint8_t* p, size_t n, uint64_t ms
         {
             const std::string l = r.askIn.substr(0, r.askIn.find_first_of("\r\n"));
             r.askIn.erase(0, e + 1);
+            if (l == "GPGSA" && !r.gps.empty())
+            {
+                // one line per constellation, NMEA 4.10; the Galileo ones have numbers that GPS has too
+                auto gsa = [&](const std::vector<uint8_t>& s, int add, int sys)
+                {
+                    std::string b = "GNGSA,M,3";
+                    for (size_t i = 0; i < 12; i++) { char t[8]; snprintf(t, sizeof(t), i < s.size() ? ",%02d" : ",", i < s.size() ? s[i] + add : 0); b += t; }
+                    b += ",1.35,0.71,1.14," + std::to_string(sys);
+                    uint8_t x = 0;
+                    for (char c : b) x ^= (uint8_t)c;
+                    char t[8];
+                    snprintf(t, sizeof(t), "*%02X\r\n", x);
+                    for (char c : "$" + b + t) r.wire.push_back((uint8_t)c);
+                };
+                gsa(r.gps, 0, 1); gsa(r.glo, 64, 2); gsa({ 3, 11, 31 }, 0, 3);
+                continue;
+            }
             const uint64_t gps = utc + 18 - 315964800ull;
             char h[120];
             snprintf(h, sizeof(h), "%s,71,GPS,%s,%u,%u,0,0,18,13;", l.c_str(), r.fix == '0' ? "UNKNOWN" : "FINE", (unsigned)(gps / 604800), (unsigned)(gps % 604800 * 1000));
@@ -669,6 +686,21 @@ void World::receiverAnswers(Receiver& r, const uint8_t* p, size_t n, uint64_t ms
         {
             std::vector<uint8_t> d(100, 0);
             memcpy(&d[0], "EXT CORE 1.00", 13); memcpy(&d[40], "FWVER=HPG 1.32", 14); memcpy(&d[70], "MOD=ZED-F9P", 11);
+            answer(cls, id, d);
+        }
+        if (cls == 0x01 && id == 0x35 && !r.gps.empty())
+        {
+            std::vector<uint8_t> d(8, 0);
+            auto sat = [&](uint8_t gnss, uint8_t sv, bool used) { const uint8_t q[12] = { gnss, sv, 45, 40, 0, 0, 0, 0, (uint8_t)(used ? 0x0F : 0x07), 0, 0, 0 }; d.insert(d.end(), q, q + 12); d[5]++; };
+            for (uint8_t s : r.gps) sat(0, s, true);
+            sat(0, 11, false); sat(2, 3, true); sat(2, 31, true); sat(6, 255, true);       // seen, not used; Galileo; GLONASS not known
+            for (uint8_t s : r.glo) sat(6, s, true);
+            answer(cls, id, d);
+        }
+        if (cls == 0x01 && id == 0x04 && !r.gps.empty())
+        {
+            std::vector<uint8_t> d(18, 0);
+            d[6] = 135; d[10] = 114; d[12] = 71;
             answer(cls, id, d);
         }
         if (cls == 0x01 && id == 0x21)

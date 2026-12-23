@@ -188,6 +188,7 @@ struct Receiver
     bool     identifies = false;        // answers who it is and its date (VERSIONA, HWSTATUSA / UBX-MON-VER, NAV-TIMEUTC)
     uint64_t todMs = 36000000;          // its time of day at the bench's time 0 (10:00:00)
     uint64_t day = 20810;               // its date then, days since 1970 (23 Dec 2026)
+    std::vector<uint8_t> gps = { 2, 5, 7, 13, 15, 18, 20, 29, 30 }, glo = { 1, 8, 9, 24 };   // the satellites it uses; none: not told
     std::string askIn;                  // what the module asked, not answered yet
     uint32_t baudChanges = 0;           // the module set it to 460800 (CONFIG COM1 460800 / UBX-CFG-VALSET)
     // the implement's receiver (rx2 on the GPS2 port): where it is and its own roll
