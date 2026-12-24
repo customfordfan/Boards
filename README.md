@@ -43,16 +43,23 @@ Each folder has its own README with the details.
   - On the Relay24_ESP32 board (default) or a KC868-A32.
   - Written from the board design and KinCony's pin list, not yet run on a board.
 
+> [!IMPORTANT]
+> **Teensy firmware to install: [download the `.hex` of 23 Dec 2026](https://github.com/customfordfan/Boards/actions/runs/51407537071/artifacts/17693168877)** (with the NMEA output). It is a zip with the `.hex` in it; sign in to GitHub first.
+>
+> - GitHub keeps this download until 22 Jan 2027. Newer ones: [the builds of `main`](https://github.com/customfordfan/Boards/actions/workflows/teensy-firmware.yml?query=branch%3Amain), open the newest, **Artifacts** at the bottom.
+> - Not the `.hex` in the firmware folder: it is from 10 Dec 2026, without the NMEA output.
+> - Not **Install from GitHub** on the module's page: it installs renatorgr's firmware, without this repository's changes.
+
 ## Getting started
 
 ### Teensy firmware
 
-1. **First install:** connect the Teensy over USB, open the `.hex` file from [`Firmware/v4.5_AiO_WEB`](Firmware/v4.5_AiO_WEB) in Teensy Loader, then press the button on the Teensy.
+1. **First install:** connect the Teensy over USB, open the `.hex` file (the link above) in Teensy Loader, then press the button on the Teensy.
 2. **Web page:** open `http://192.168.5.126/` (or `http://aio.local/`) in a browser on the same network.
    - The third number follows the subnet set in AgOpenWeb.
    - It can also be changed from the XIAO's WiFi page (WiFi tab → Module network).
    - To see the page before you have a module: the [simulator](https://renatorgr.github.io/Boards/).
-3. **Updates:** on the web page, go to **Firmware** and choose a new `.hex` file, or click **Install from GitHub**. The page checks this repository for new versions.
+3. **Updates:** on the web page, go to **Firmware** and **Install from a file…**, then choose the `.hex` file (the link above). **Install from GitHub** gets renatorgr's version instead.
 
 ### XIAO
 

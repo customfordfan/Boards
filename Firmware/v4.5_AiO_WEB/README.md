@@ -100,7 +100,7 @@ One row per day, in short; the details are in the sections of this file (the lin
   - It needs, once, the secret `PUBLISH_TOKEN`: a fine-grained token of the repository owner (GitHub → Settings → Developer settings → Fine-grained tokens; only this repository; Contents read and write), saved in the repository's Settings → Environments → `publish` (Deployment branches: `main` only, so no pull request can read it) → Environment secrets. Without it, or once it expires, the publish job goes red and says so.
 - It is a check, not a test: the bench test is still needed.
 
-**Already compiled:** `v4.5_AiO_WEB.ino.hex` (Teensyduino 1.58, the name the Arduino IDE gives). The IDE ignores it and the XIAO folders.
+**Already compiled:** `v4.5_AiO_WEB.ino.hex` (Teensyduino 1.58, the name the Arduino IDE gives). The IDE ignores it and the XIAO folders. **In this copy it is still the one of 10 Dec 2026**: the newest is linked in the [main README](../../README.md#boards).
 
 - From a firmware that already has this web page: web page → Firmware → **Install from a file…** → the `.hex`.
 - From any other firmware: over USB, Teensy Loader → File → Open HEX File → press the button on the Teensy.
