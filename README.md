@@ -44,9 +44,8 @@ Each folder has its own README with the details.
   - Written from the board design and KinCony's pin list, not yet run on a board.
 
 > [!IMPORTANT]
-> **Teensy firmware to install: [download the `.hex` of 23 Dec 2026](https://github.com/customfordfan/Boards/actions/runs/51407537071/artifacts/17693168877)** (with the NMEA output). It is a zip with the `.hex` in it; sign in to GitHub first.
+> **Teensy firmware to install: [download `v4.5_AiO_WEB.hex`](https://github.com/customfordfan/Boards/releases/latest/download/v4.5_AiO_WEB.hex)** (always the newest [release](https://github.com/customfordfan/Boards/releases/latest)).
 >
-> - GitHub keeps this download until 22 Jan 2027. Newer ones: [the builds of `main`](https://github.com/customfordfan/Boards/actions/workflows/teensy-firmware.yml?query=branch%3Amain), open the newest, **Artifacts** at the bottom.
 > - Not the `.hex` in the firmware folder: it is from 10 Dec 2026, without the NMEA output.
 > - Not **Install from GitHub** on the module's page: it installs renatorgr's firmware, without this repository's changes.
 
