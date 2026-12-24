@@ -40,7 +40,7 @@ with gcc 15 has not been checked).
 are blocked there. GitHub can: the "Teensy firmware" workflow compiles every pull request with Teensyduino 1.58
 and the IDE's settings (the "build" check), and after a merge to `main` that changed the sketch or its build
 settings, its "publish" job puts that `.hex` in this folder (`v4.5_AiO_WEB.ino.hex`), pushed with the secret
-`PUBLISH_TOKEN` of the environment `publish` (README).
+`PUBLISH_TOKEN` of the environment `publish` (README). Its "release" job makes a GitHub release with the same `.hex`.
 Read the code carefully and wait for the "build" check; never commit a `.hex` yourself.
 
 `Tests/Teensy_AiO/run.sh` does run there: it builds this firmware for the PC with a pretend Teensy core and plays

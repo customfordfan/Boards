@@ -8,6 +8,8 @@
 # upload it by hand. It pushes with the secret PUBLISH_TOKEN (environment "publish", main only), a fine-grained
 # token of the owner (this repository only, Contents read and write): the "Safe" ruleset lets the admin through, and
 # GitHub Actions is not offered on this repository's bypass list. That push starts the simulator (firmware.json).
+# The "release" job puts the same .hex in a GitHub release too, which needs no token: the README's download link is
+# always the newest release's .hex.
 # Licence: GNU General Public License v3 or later (Firmware/v4.5_AiO_WEB/COPYING).
 # SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -58,6 +60,7 @@ jobs:
       dir: ${{ steps.fw.outputs.dir }}
       name: ${{ steps.fw.outputs.name }}
       artifact: ${{ steps.fw.outputs.name }}-${{ steps.fw.outputs.sha }}
+      diag: ${{ steps.hex.outputs.diag }}
     defaults:
       run:
         shell: bash   # -eo pipefail: a failed compile is not hidden by tee
@@ -108,6 +111,7 @@ jobs:
           arduino-cli compile --fqbn "$FQBN" --warnings default --output-dir build "${{ steps.fw.outputs.dir }}" 2>&1 | tee build.log
 
       - name: Check the .hex
+        id: hex
         run: |
           dir="${{ steps.fw.outputs.dir }}"
           name="${{ steps.fw.outputs.name }}"
@@ -123,7 +127,8 @@ jobs:
                                   ":(glob)$dir/*.cpp" ":(glob)$dir/*.S" ":(glob)$dir/src/**")
           if grep -hE '^[[:space:]]*#[[:space:]]*define[[:space:]]+(FUSION_DEBUG|RAW_NMEA_DEBUG|SEND_TO_USB)([[:space:]]|$)' /dev/null "${src[@]}" \
              | grep -vE 'define[[:space:]]+[A-Z_]+[[:space:]]+0([[:space:]]|/|$)'; then
-            echo "::warning::a diagnostic switch is not 0 (set it to 0: the publish job refuses such a build)"
+            echo "::warning::a diagnostic switch is not 0 (set it to 0: the publish and release jobs refuse such a build)"
+            echo "diag=1" >> "$GITHUB_OUTPUT"
           fi
           # RAM1 (512 KB) holds the code that runs from RAM, counted in 32 KB blocks, and the variables; what is left is
           # the stack. One block more of code takes 32 KB from the stack (4 Nov 2026: 46 KB -> 10 KB free): too little
@@ -155,6 +160,56 @@ jobs:
           path: ${{ steps.fw.outputs.name }}.hex
           if-no-files-found: error
           retention-days: 30
+
+  # After a merge: the .hex built above as a GitHub release. The link .../releases/latest/download/<name>.hex in the
+  # README is always the newest one, needs no GitHub account and does not expire as an artifact does.
+  release:
+    needs: build
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write   # to make the release and its tag, with this job's own token
+    concurrency:
+      group: teensy-release
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Refuse a diagnostic build
+        if: needs.build.outputs.diag == '1'
+        run: |
+          echo "::error::a diagnostic switch is not 0: no release"; exit 1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: hex
+
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NAME: ${{ needs.build.outputs.name }}
+        run: |
+          test -s "hex/$NAME.hex"
+          tag="$NAME-${GITHUB_SHA::7}"
+          # a second run for the same commit: its .hex takes the place of the first one's
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "hex/$NAME.hex" --clobber
+          else
+            {
+              echo "Teensy 4.1 firmware, compiled by GitHub from ${GITHUB_SHA::7} with Teensyduino $TEENSYDUINO."
+              echo
+              echo "**Install:** the module's web page > Firmware > *Install from a file...* > \`$NAME.hex\` (a first install: Teensy Loader, over USB)."
+              echo
+              echo "Compiled and tested on a pretend tractor only. It steers a tractor: test it on the bench, wheels free to move, before the field."
+            } > notes.md
+            gh release create "$tag" "hex/$NAME.hex" --target "$GITHUB_SHA" --latest \
+              --title "$NAME, $(date +'%-d %b %Y') (${GITHUB_SHA::7})" --notes-file notes.md
+          fi
+          echo "### Released: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
 
   # After a merge: the .hex built above goes into the firmware folder on main, where the module's web page ("Install
   # from GitHub") and the green dot on its Firmware tab look for it (through firmware.json, made by the simulator).
